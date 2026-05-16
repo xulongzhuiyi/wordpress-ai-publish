@@ -4,7 +4,7 @@
  * Plugin Name:       WordPress AI Publish
  * Plugin URI:        https://www.xu-long.com/
  * Description:       使用 DeepSeek 等AI 生成文章标题、摘要、正文并自动发布的 AI 工具。
- * Version:           3.0.2
+ * Version:           3.2.3
  * Author:            徐龙
  * Author URI:        https://www.xu-long.com/
  * License:           GPL v2 or later
@@ -108,16 +108,17 @@ function wp_ai_publish_ensure_cron_schedule(): void
  * @param  int                  $now      当前站点时间戳
  * @return string|false 命中时返回 slot key，未命中返回 false
  */
-function wp_ai_publish_get_current_schedule_slot(array $settings, int $now): string|false
+function wp_ai_publish_get_current_schedule_slot(array $settings, int $now = 0): string|false
 {
   $type = $settings['schedule_type'] ?? 'daily';
-  $current_hour_min = date('H:i', $now);
+  // 使用 current_time() 而非 date($format, $now) 以尊重 WordPress 时区设置
+  $current_hour_min = current_time('H:i');
 
   if ($type === 'daily') {
     $times = $settings['daily_post_times'] ?? [];
     foreach ((array) $times as $time) {
       if (trim((string) $time) === $current_hour_min) {
-        return 'daily:' . date('Y-m-d H:i', $now);
+        return 'daily:' . current_time('Y-m-d H:i');
       }
     }
     return false;
@@ -130,14 +131,14 @@ function wp_ai_publish_get_current_schedule_slot(array $settings, int $now): str
 
   if ($type === 'weekly') {
     $days = array_map('strtolower', (array) ($settings['schedule_days'] ?? []));
-    $current_day_name = strtolower(date('D', $now));
-    return in_array($current_day_name, $days, true) ? 'weekly:' . date('Y-m-d H:i', $now) : false;
+    $current_day_name = strtolower(current_time('D'));
+    return in_array($current_day_name, $days, true) ? 'weekly:' . current_time('Y-m-d H:i') : false;
   }
 
   if ($type === 'monthly') {
     $days = array_map('strval', (array) ($settings['schedule_days'] ?? []));
-    $current_day_num = date('j', $now);
-    return in_array((string) $current_day_num, $days, true) ? 'monthly:' . date('Y-m-d H:i', $now) : false;
+    $current_day_num = current_time('j');
+    return in_array((string) $current_day_num, $days, true) ? 'monthly:' . current_time('Y-m-d H:i') : false;
   }
 
   return false;
@@ -201,6 +202,22 @@ function wp_ai_publish_generate_entries_for_task(string $task_id, int $count): a
     $topic = implode(', ', $keywords);
     if ($topic === '') {
       $topic = (string) $cat_name;
+    }
+
+    // 分类不存在时记录警告（为后续邮件提醒提供数据）
+    if (!$term && $cat_id <= 0) {
+      wp_ai_publish_log(
+        "[WARNING] 任务 \"{$task_id}\" 的分类 \"{$cat_name}\" 在 WordPress 中已不存在，"
+          . '生成的内容将无法正确分配分类，请在任务设置中更新或删除此分类。'
+      );
+    } elseif (!$term && $cat_id > 0) {
+      $stale_term = term_exists((int) $cat_id, 'category');
+      if (!$stale_term) {
+        wp_ai_publish_log(
+          "[WARNING] 任务 \"{$task_id}\" 的分类 \"{$cat_name}\"（ID: {$cat_id}）在 WordPress 中已不存在，"
+            . '生成的内容将无法正确分配分类，请在任务设置中更新或删除此分类。'
+        );
+      }
     }
 
     $existing_titles = $ai_generated_titles;
@@ -420,47 +437,179 @@ function wp_ai_publish_deactivate(): void
 
 /**
  * 定时任务处理器：遍历所有任务并检查是否需要执行。
+ *
+ * 对于每日任务使用 >= 时间比较，确保即使没有精确到分钟的
+ * 页面访问，任务也不会被跳过（首次访问时自动补执行）。
  */
 function wp_ai_publish_cron_handler(): void
 {
+  wp_ai_publish_log('[CRON] 定时任务开始执行');
   $config = wp_ai_merge_config_with_defaults(get_option('wp_ai_publish_config', []));
   $tasks = $config['tasks'] ?? [];
 
-  if (empty($tasks)) return;
+  if (empty($tasks)) {
+    wp_ai_publish_log('[CRON] 没有配置任何任务，跳过');
+    return;
+  }
 
-  $now = current_time('timestamp');
+  $any_auto = false;
 
   foreach ($tasks as $id => $task) {
     $settings = $task['publish_settings'] ?? [];
-    if (($settings['execution_mode'] ?? 'manual') !== 'auto') {
+
+    // 暂停检查
+    if (!empty($settings['paused'])) {
+      wp_ai_publish_log("[CRON] 任务 {$id} 已暂停，跳过");
       continue;
     }
 
-    $slot = wp_ai_publish_get_current_schedule_slot($settings, $now);
+    // 生效时间范围检查
+    $current_dt = current_time('Y-m-d H:i');
+    $start = $settings['schedule_start'] ?? '';
+    $end   = $settings['schedule_end'] ?? '';
+    if ($start && $current_dt < $start) {
+      wp_ai_publish_log("[CRON] 任务 {$id} 当前时间 {$current_dt} 早于生效开始时间 {$start}，跳过");
+      continue;
+    }
+    if ($end && $current_dt > $end) {
+      wp_ai_publish_log("[CRON] 任务 {$id} 当前时间 {$current_dt} 晚于生效结束时间 {$end}，跳过");
+      continue;
+    }
+
+    if (($settings['execution_mode'] ?? 'manual') !== 'auto') {
+      continue;
+    }
+    $any_auto = true;
+
+    $safe_id = sanitize_key($id);
+    $type = $settings['schedule_type'] ?? 'daily';
+    $current_time_str = current_time('H:i');
+    $last_slot_key = 'wp_ai_publish_task_last_auto_slot_' . $safe_id;
+    $slot = false;
+
+    // ------------------------------------------------------------------
+    // 每日任务：同日之内 >= 时间比较 + JSON 数组去重
+    // 即使错过精确分钟，当天首次访问时自动补执行。
+    // ------------------------------------------------------------------
+    if ($type === 'daily') {
+      $times = $settings['daily_post_times'] ?? [];
+      $raw = get_option($last_slot_key, '[]');
+      $processed = json_decode($raw, true);
+      if (!is_array($processed)) {
+        $processed = is_string($raw) && $raw !== '' ? [$raw] : [];
+      }
+
+      foreach ((array) $times as $time) {
+        $time = trim((string) $time);
+        if ($time === '' || $current_time_str < $time) {
+          continue;
+        }
+        $candidate = 'daily:' . current_time('Y-m-d') . ' ' . $time;
+        if (in_array($candidate, $processed, true)) {
+          continue;
+        }
+        $slot = $candidate;
+        $processed[] = $slot;
+        // 只保留今天的记录，旧的自动过期
+        $today = current_time('Y-m-d');
+        $processed = array_values(array_filter($processed, function ($s) use ($today) {
+          return strpos($s, $today) !== false;
+        }));
+        $processed = array_slice($processed, -30);
+        update_option($last_slot_key, wp_json_encode($processed), false);
+        break;
+      }
+
+    // ------------------------------------------------------------------
+    // 每周任务：当天 >= 时间比较 + JSON 数组去重（跨周自动过期）
+    // ------------------------------------------------------------------
+    } elseif ($type === 'weekly') {
+      $days = array_map('strtolower', (array) ($settings['schedule_days'] ?? []));
+      $schedule_time = trim((string) ($settings['schedule_time'] ?? '10:00'));
+      $current_day_name = strtolower(current_time('D'));
+
+      if (in_array($current_day_name, $days, true) && $current_time_str >= $schedule_time) {
+        $iso_week = current_time('o-W'); // e.g. "2026-20"
+        $candidate = 'weekly:' . $iso_week . '-' . $current_day_name . ' ' . $schedule_time;
+
+        $raw = get_option($last_slot_key, '[]');
+        $processed = json_decode($raw, true);
+        if (!is_array($processed)) {
+          $processed = is_string($raw) && $raw !== '' ? [$raw] : [];
+        }
+
+        if (!in_array($candidate, $processed, true)) {
+          $slot = $candidate;
+          $processed[] = $slot;
+          $processed = array_slice($processed, -30);
+          update_option($last_slot_key, wp_json_encode($processed), false);
+        }
+      }
+
+    // ------------------------------------------------------------------
+    // 每月任务：同月之内 >= 日期+时间比较 + JSON 数组去重
+    // 若 1 号错过，4 号才有人访问时仍补执行 1 号的任务。
+    // ------------------------------------------------------------------
+    } elseif ($type === 'monthly') {
+      $schedule_days = array_map('strval', (array) ($settings['schedule_days'] ?? []));
+      $schedule_time = trim((string) ($settings['schedule_time'] ?? '10:00'));
+      $current_datetime = current_time('Y-m-d H:i');
+
+      $raw = get_option($last_slot_key, '[]');
+      $processed = json_decode($raw, true);
+      if (!is_array($processed)) {
+        $processed = is_string($raw) && $raw !== '' ? [$raw] : [];
+      }
+
+      foreach ($schedule_days as $day) {
+        $day = trim((string) $day);
+        if ($day === '') {
+          continue;
+        }
+
+        // 构造目标日期时间：YYYY-MM-DD HH:MM（与 current_datetime 格式一致，可直接字符串比较）
+        $target_date = sprintf('%04d-%02d-%02d', (int) current_time('Y'), (int) current_time('n'), (int) $day);
+        $target_datetime = $target_date . ' ' . $schedule_time;
+
+        if ($current_datetime < $target_datetime) {
+          continue; // 还没到时间
+        }
+
+        $candidate = 'monthly:' . $target_datetime;
+        if (in_array($candidate, $processed, true)) {
+          continue; // 这个时间点已执行过
+        }
+
+        $slot = $candidate;
+        $processed[] = $slot;
+        $processed = array_slice($processed, -30);
+        update_option($last_slot_key, wp_json_encode($processed), false);
+        break;
+      }
+    }
+
     if ($slot === false) {
       continue;
     }
 
-    $safe_id = sanitize_key($id);
-    $last_slot_key = 'wp_ai_publish_task_last_auto_slot_' . $safe_id;
-    if (get_option($last_slot_key) === $slot) {
-      continue;
-    }
-
+    // 加锁 + 执行 + 解锁（所有类型共用）
     $lock_key = 'wp_ai_auto_lock_' . $safe_id;
     if (get_transient($lock_key)) {
       wp_ai_publish_log("[CRON] 任务 {$id} 自动流程仍在运行，跳过本次检查");
       continue;
     }
 
-    update_option($last_slot_key, $slot, false);
     set_transient($lock_key, 1, 30 * MINUTE_IN_SECONDS);
 
     try {
-      wp_ai_publish_log("[CRON] 任务 {$id} ({$task['name']}) 触发自动生成流程");
+      wp_ai_publish_log("[CRON] 任务 {$id} ({$task['name']}) 触发自动生成流程，时间槽: {$slot}");
       wp_ai_publish_run_automatic_task($id, $task);
     } finally {
       delete_transient($lock_key);
     }
+  }
+
+  if (!$any_auto) {
+    wp_ai_publish_log('[CRON] 没有找到自动模式的任务');
   }
 }

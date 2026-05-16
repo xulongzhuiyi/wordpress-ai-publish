@@ -412,6 +412,8 @@ class WP_AI_Publisher_Core
       return '';
     }
     $html = preg_replace('/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/i', '', $html);
+    // 防御性清理：剥离正文开头可能混入的 JSON 包裹文本（如 {"content_html": "）
+    $html = preg_replace('/^\s*\{[^{}]*"content_html"\s*:\s*"/i', '', $html);
     $html = wp_kses($html, wp_kses_allowed_html('post'));
     return trim($html);
   }
@@ -578,16 +580,61 @@ class WP_AI_Publisher_Core
 
     // 提取 JSON（兼容 ```json 代码块）
     if (strpos($raw, '```json') !== false) {
-      $parts = explode('```json', $raw);
-      $json_part = isset($parts[1]) ? explode('```', $parts[1])[0] : $raw;
+      $json_part = explode('```json', $raw);
+      $json_part = isset($json_part[1]) ? explode('```', $json_part[1])[0] : $raw;
+      wp_ai_publish_log('[LOG][core] JSON 模式: ```json 代码块');
     } elseif (strpos($raw, '```') !== false) {
-      $parts = explode('```', $raw);
-      $json_part = isset($parts[1]) ? $parts[1] : $raw;
+      $json_part = explode('```', $raw);
+      $json_part = isset($json_part[1]) ? $json_part[1] : $raw;
+      wp_ai_publish_log('[LOG][core] JSON 模式: ``` 代码块');
     } else {
       $json_part = $raw;
+      wp_ai_publish_log('[LOG][core] JSON 模式: 无代码块，使用全文');
     }
+    wp_ai_publish_log('[LOG][core] json_part 前300字符: ' . substr($json_part, 0, 300));
 
-    $parsed = json_decode($json_part, true);
+    // 从文本中提取最外层 JSON 对象（兼容前导/后置文本），带字符串边界追踪
+    $json_obj = '';
+    $first_brace = strpos($json_part, '{');
+    if ($first_brace !== false) {
+      $depth = 0;
+      $in_string = false;
+      $escaped = false;
+      $len = strlen($json_part);
+      $found_close = false;
+      for ($i = $first_brace; $i < $len; $i++) {
+        $ch = $json_part[$i];
+        if ($in_string) {
+          if ($escaped) {
+            $escaped = false;
+          } elseif ($ch === '\\') {
+            $escaped = true;
+          } elseif ($ch === '"') {
+            $in_string = false;
+          }
+        } else {
+          if ($ch === '"') {
+            $in_string = true;
+          } elseif ($ch === '{') {
+            $depth++;
+          } elseif ($ch === '}') {
+            $depth--;
+            if ($depth === 0) {
+              $json_obj = substr($json_part, $first_brace, $i - $first_brace + 1);
+              $found_close = true;
+              break;
+            }
+          }
+        }
+      }
+      wp_ai_publish_log('[LOG][core] 括号匹配: first_brace=' . $first_brace . ' depth_end=' . $depth . ' found_close=' . ($found_close ? '是' : '否') . ' json_obj长度=' . strlen($json_obj));
+    } else {
+      wp_ai_publish_log('[LOG][core] 括号匹配: 未找到 {');
+    }
+    wp_ai_publish_log('[LOG][core] json_obj 前300字符: ' . substr($json_obj, 0, 300));
+
+    $parsed = $json_obj ? json_decode($json_obj, true, 512, JSON_INVALID_UTF8_IGNORE) : null;
+    wp_ai_publish_log('[LOG][core] json_decode 结果: ' . (is_array($parsed) ? '成功, content_html长度=' . strlen($parsed['content_html'] ?? '') : '失败(返回null)'));
 
     if (is_array($parsed)) {
       $content_html = $parsed['content_html'] ?? '';
@@ -616,13 +663,47 @@ class WP_AI_Publisher_Core
       return ['content' => $content_html, 'slug' => $slug, 'tags' => $tags];
     }
 
+    // 容错：JSON 解析失败，正则提取 content_html
+    wp_ai_publish_log('[LOG][core] 尝试正则提取 content_html');
+    if (preg_match('/"content_html"\s*:\s*"((?:[^"\\\\]|\\\\.)*)"/s', $json_part, $m)) {
+      $raw_capture = $m[1];
+      $content_html = json_decode('"' . $raw_capture . '"', false, 512, JSON_INVALID_UTF8_IGNORE);
+      wp_ai_publish_log('[LOG][core] 正则匹配: 捕获长度=' . strlen($raw_capture) . ' json_decode结果=' . ($content_html !== null && $content_html !== false ? '成功' : '失败'));
+      // json_decode 可能因字面换行符等失败，此时直接使用原始捕获值
+      if ($content_html === null || $content_html === false) {
+        $content_html = $raw_capture;
+        wp_ai_publish_log('[LOG][core] 正则提取: json_decode失败，使用原始捕获值');
+      }
+      if ($content_html !== '' && $content_html !== null && $content_html !== false) {
+        if (WP_AI_DEBUG) {
+          wp_ai_publish_log('[DEBUG][core] 文章正则提取 content_html，长度=' . strlen($content_html));
+        }
+        $slug = $this->generate_slug($title);
+        if (preg_match('/"slug"\s*:\s*"([^"]+)"/s', $json_part, $s)) {
+          $slug = $this->generate_slug($s[1]);
+        }
+        $content_html = $this->normalize_content_html($content_html);
+        return ['content' => $content_html, 'slug' => $slug, 'tags' => []];
+      }
+    } else {
+      wp_ai_publish_log('[LOG][core] 正则提取: 未匹配到 content_html');
+    }
+
     // 容错：若 AI 直接返回 HTML 段落
-    if (preg_match('/<\/?(p|h[2-6]|ul|ol|li)/i', $raw)) {
+    $fallback_raw = $json_part;
+    // 防御性提取 content_html（防止 JSON 包裹文本混入正文）
+    if (preg_match('/"content_html"\s*:\s*"((?:\\.|[^"\\\\])*)"/s', $json_part, $m)) {
+      $decoded = json_decode('"' . $m[1] . '"', false, 512, JSON_INVALID_UTF8_IGNORE);
+      if ($decoded !== null && $decoded !== false) {
+        $fallback_raw = $decoded;
+      }
+    }
+    if (preg_match('/<\/?(p|h[2-6]|ul|ol|li)/i', $fallback_raw)) {
       if (WP_AI_DEBUG) {
         wp_ai_publish_log('[DEBUG][core] 文章返回裸 HTML，容错处理');
       }
       return [
-        'content' => $this->normalize_content_html($raw),
+        'content' => $this->normalize_content_html($fallback_raw),
         'slug' => $this->generate_slug($title),
         'tags' => [],
       ];
@@ -1016,6 +1097,22 @@ class WP_AI_Publisher_Core
       $catid = intval($entry['category_id']);
       $entry_id = intval($entry['id']);
 
+      // 发布时检查分类是否仍然有效
+      if ($catid > 0) {
+        $publish_term = term_exists((int) $catid, 'category');
+        if (!$publish_term) {
+          wp_ai_publish_log(
+            "[WARNING] 任务 \"{$this->task_id}\" 条目 #{$entry_id} 的分类 \"{$catname}\"（ID: {$catid}）"
+              . '在 WordPress 中已不存在，发布后将使用系统默认分类。'
+          );
+        }
+      } elseif ($catname !== '') {
+        wp_ai_publish_log(
+          "[WARNING] 任务 \"{$this->task_id}\" 条目 #{$entry_id} 的分类 \"{$catname}\" 缺少有效的分类 ID，"
+            . '发布后将使用系统默认分类。'
+        );
+      }
+
       $article = $this->generate_article_content($title, $summary, $catname);
 
       if ($article === false) {
@@ -1066,9 +1163,52 @@ class WP_AI_Publisher_Core
         $feat_id = 0;
       }
 
+      // 将特色图片插入文章正文
+      $content = $article['content'];
+      $ps = $this->task_config['publish_settings'];
+      if (!empty($ps['insert_featured_image']) && !empty($feat_id)) {
+        $img_src = wp_get_attachment_image_src($feat_id, 'full');
+        if ($img_src) {
+          $alt_text = get_post_meta($feat_id, '_wp_attachment_image_alt', true);
+          if (empty($alt_text)) {
+            $alt_text = $title;
+          }
+          $img_tag = '<p style="text-align:center;"><img src="' . esc_url($img_src[0]) . '" alt="' . esc_attr($alt_text) . '" class="wp-ai-featured-image" /></p>';
+
+          if (!empty($ps['featured_image_position']) && $ps['featured_image_position'] === 'after_first_p') {
+            $inserted = false;
+            // 找第一个非空 <p>
+            if (preg_match('/<p(?:[^>]*)>(?!\s*<\/p>)/i', $content, $p_match, PREG_OFFSET_CAPTURE)) {
+              $close_pos = strpos($content, '</p>', $p_match[0][1] + strlen($p_match[0][0]));
+              if ($close_pos !== false) {
+                $insert_pos = $close_pos + 4;
+                $content = substr($content, 0, $insert_pos) . "\n" . $img_tag . "\n" . substr($content, $insert_pos);
+                $inserted = true;
+              }
+            }
+            // 兜底：第一个非空 <div>
+            if (!$inserted && preg_match('/<div(?:[^>]*)>(?!\s*<\/div>)/i', $content, $d_match, PREG_OFFSET_CAPTURE)) {
+              $close_pos = strpos($content, '</div>', $d_match[0][1] + strlen($d_match[0][0]));
+              if ($close_pos !== false) {
+                $insert_pos = $close_pos + 6;
+                $content = substr($content, 0, $insert_pos) . "\n" . $img_tag . "\n" . substr($content, $insert_pos);
+                $inserted = true;
+              }
+            }
+            // 最终兜底：文章顶部
+            if (!$inserted) {
+              $content = $img_tag . "\n" . $content;
+            }
+          } else {
+            $content = $img_tag . "\n" . $content;
+          }
+        }
+      }
+
       $postarr = [
         'post_title' => $title,
-        'post_content' => $article['content'],
+        'post_content' => $content,
+        'post_excerpt' => $summary,
         'post_status' => 'future',
         'post_date' => date('Y-m-d H:i:s', $publish_dt),
         'post_category' => $catid ? [$catid] : [],

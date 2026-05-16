@@ -170,6 +170,46 @@ function wp_ai_merge_config_with_defaults(mixed $config): array
     ];
   }
 
+  // 补齐所有任务分类中缺失的 category id（兼容旧版未保存 id 的情况）
+  if (!empty($config['tasks']) && is_array($config['tasks'])) {
+    foreach ($config['tasks'] as &$task) {
+      if (empty($task['categories']) || !is_array($task['categories'])) {
+        continue;
+      }
+      foreach ($task['categories'] as $cat_name => &$cat_cfg) {
+        $cat_id = intval($cat_cfg['id'] ?? 0);
+        if ($cat_id === 0) {
+          $term = get_term_by('name', (string) $cat_name, 'category');
+          if ($term) {
+            $cat_cfg['id'] = (int) $term->term_id;
+          }
+        }
+        // 防御性修复：防止 keywords 意外被存为字符串
+        if (isset($cat_cfg['keywords']) && is_string($cat_cfg['keywords'])) {
+          $cat_cfg['keywords'] = array_values(
+            array_filter(array_map('trim', explode(',', $cat_cfg['keywords'])), fn($v) => $v !== '')
+          );
+        }
+      }
+      unset($cat_cfg);
+    }
+    unset($task);
+  }
+
+  // 补齐所有任务中新增的 publish_settings 字段（兼容旧版升级）
+  if (!empty($config['tasks']) && is_array($config['tasks'])) {
+    foreach ($config['tasks'] as &$task) {
+      if (!isset($task['publish_settings'])) continue;
+      $task['publish_settings']['paused']                = !empty($task['publish_settings']['paused']);
+      $task['publish_settings']['schedule_start']        = $task['publish_settings']['schedule_start'] ?? '';
+      $task['publish_settings']['schedule_end']          = $task['publish_settings']['schedule_end'] ?? '';
+      $task['publish_settings']['insert_featured_image'] = !empty($task['publish_settings']['insert_featured_image']);
+      $task['publish_settings']['featured_image_position'] = in_array($task['publish_settings']['featured_image_position'] ?? '', ['top', 'after_first_p'])
+        ? $task['publish_settings']['featured_image_position'] : '';
+    }
+    unset($task);
+  }
+
   $merged = $defaults;
   foreach ($defaults as $key => $value) {
     if (is_array($value)) {
@@ -255,10 +295,10 @@ function wp_ai_publish_sanitize_config(mixed $input): array
     }
 
     if (empty($sanitized_templates)) {
-      $defaults = wp_ai_publish_default_config();
-      $sanitized_templates['default'] = $defaults['prompt_templates']['default'];
+      // 没有模板数据提交时不覆盖已有模板，防止 section=all 时误清空
+    } else {
+      $clean['prompt_templates'] = $sanitized_templates;
     }
-    $clean['prompt_templates'] = $sanitized_templates;
   }
 
   if ($section === 'tasks' || $section === 'all') {
@@ -294,6 +334,12 @@ function wp_ai_publish_sanitize_config(mixed $input): array
             'featured_image_ids' => [],
             'article_max_tokens' => max(100, intval($t_data['publish_settings']['article_max_tokens'] ?? 2500)),
             'article_temperature' => floatval($t_data['publish_settings']['article_temperature'] ?? 0.7),
+            'paused'                => !empty($t_data['publish_settings']['paused']),
+            'schedule_start'        => sanitize_text_field($t_data['publish_settings']['schedule_start'] ?? ''),
+            'schedule_end'          => sanitize_text_field($t_data['publish_settings']['schedule_end'] ?? ''),
+            'insert_featured_image' => !empty($t_data['publish_settings']['insert_featured_image']),
+            'featured_image_position' => in_array($t_data['publish_settings']['featured_image_position'] ?? '', ['top', 'after_first_p'])
+              ? $t_data['publish_settings']['featured_image_position'] : 'top',
           ],
           'ai_settings' => [
             'generation_count'   => max(1, intval($t_data['ai_settings']['generation_count'] ?? 10)),
@@ -308,8 +354,18 @@ function wp_ai_publish_sanitize_config(mixed $input): array
             $raw_keywords = sanitize_textarea_field((string) ($cat_cfg['keywords'] ?? ''));
             $raw_keywords = str_replace(["\r\n", "\r", '，', '；', ';'], ["\n", "\n", ',', ',', ','], $raw_keywords);
             $keyword_items = preg_split('/[\n,]+/', $raw_keywords) ?: [];
+
+            // 若前端未提交 category id，尝试按名称自动补全（兼容升级迁移后的旧任务）
+            $cat_id = intval($cat_cfg['id'] ?? 0);
+            if ($cat_id === 0) {
+              $term = get_term_by('name', $cat_name, 'category');
+              if ($term) {
+                $cat_id = (int) $term->term_id;
+              }
+            }
+
             $sanitized_tasks[$t_id]['categories'][$cat_name] = [
-              'id'       => intval($cat_cfg['id'] ?? 0),
+              'id'       => $cat_id,
               'weight'   => max(1, intval($cat_cfg['weight'] ?? 1)),
               'keywords' => array_values(array_filter(array_map('trim', $keyword_items), fn($k) => $k !== ''))
             ];
@@ -329,9 +385,35 @@ function wp_ai_publish_sanitize_config(mixed $input): array
           $ids = is_array($val) ? $val : explode(',', (string)$val);
           $sanitized_tasks[$t_id]['publish_settings']['featured_image_ids'] = array_values(array_filter(array_map('intval', $ids), fn($id) => $id > 0));
         }
+
+        // 验证生效时间范围
+        $s_start = $sanitized_tasks[$t_id]['publish_settings']['schedule_start'];
+        $s_end   = $sanitized_tasks[$t_id]['publish_settings']['schedule_end'];
+        $dt_pattern = '/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/';
+
+        if ($s_start !== '' && !preg_match($dt_pattern, $s_start)) {
+          $sanitized_tasks[$t_id]['publish_settings']['schedule_start'] = '';
+        }
+        if ($s_end !== '' && !preg_match($dt_pattern, $s_end)) {
+          $sanitized_tasks[$t_id]['publish_settings']['schedule_end'] = '';
+        }
+
+        if ($s_start !== '' && $s_end !== '' && $s_end <= $s_start) {
+          $sanitized_tasks[$t_id]['publish_settings']['schedule_end'] = '';
+          add_settings_error(
+            'wp_ai_publish_options',
+            'schedule_end_before_start',
+            sprintf(
+              __('任务 "%s" 的有效结束时间必须晚于开始时间，已自动清空结束时间。', 'wp-ai-publish'),
+              $sanitized_tasks[$t_id]['name']
+            )
+          );
+        }
       }
     }
-    $clean['tasks'] = $sanitized_tasks;
+    if (!empty($sanitized_tasks)) {
+      $clean['tasks'] = $sanitized_tasks;
+    }
   }
 
   // Fallback for content settings (legacy/global bits)
@@ -350,3 +432,134 @@ function wp_ai_publish_sanitize_config(mixed $input): array
 
   return wp_ai_merge_config_with_defaults($clean);
 }
+
+// ---------------------------------------------------------------------------
+// 通用写入保护：pre_update_option 钩子
+// ---------------------------------------------------------------------------
+
+/**
+ * 在每次写入 wp_ai_publish_config 之前执行，确保 task 数据结构完整。
+ *
+ * 此钩子覆盖所有写入路径（AJAX、Settings API、直接 update_option），
+ * 防止因局部修改导致的数据损坏（如关键词从数组丢失为字符串）。
+ *
+ * @param  mixed $new_value 即将写入的新值
+ * @param  mixed $old_value 数据库中已有的旧值
+ * @return mixed            规范化后的新值
+ */
+add_filter('pre_update_option_wp_ai_publish_config', function ($new_value, $old_value) {
+  if (!is_array($new_value)) {
+    return $new_value;
+  }
+
+  if (empty($new_value['tasks']) || !is_array($new_value['tasks'])) {
+    return $new_value;
+  }
+
+  wp_ai_publish_log("[DEBUG][pre_update] 写入保护触发，任务数: " . count($new_value['tasks']));
+
+  foreach ($new_value['tasks'] as $task_id => &$task) {
+    // 记录关键词原始状态
+    if (!empty($task['categories']) && is_array($task['categories'])) {
+      foreach ($task['categories'] as $cname => $ccfg) {
+        if (!is_array($ccfg)) continue;
+        $kw = $ccfg['keywords'] ?? 'NULL';
+        $kw_type = gettype($kw);
+        $kw_display = is_array($kw) ? '[' . implode(',', $kw) . ']' : (is_string($kw) ? $kw : $kw_type);
+        wp_ai_publish_log("[DEBUG][pre_update]   {$task_id}/{$cname} keywords原始 ({$kw_type}): {$kw_display}");
+      }
+    }
+    // 确保 publish_settings 子键存在
+    if (!isset($task['publish_settings']) || !is_array($task['publish_settings'])) {
+      $task['publish_settings'] = [];
+    }
+
+    // 强制 paused 为布尔值
+    $task['publish_settings']['paused'] = !empty($task['publish_settings']['paused']);
+
+    // 强制 schedule_start / schedule_end 为字符串
+    $task['publish_settings']['schedule_start'] = isset($task['publish_settings']['schedule_start'])
+      ? (string) $task['publish_settings']['schedule_start']
+      : '';
+    $task['publish_settings']['schedule_end'] = isset($task['publish_settings']['schedule_end'])
+      ? (string) $task['publish_settings']['schedule_end']
+      : '';
+
+    // 规范化分类关键词：确保 keywords 始终为字符串数组
+    if (!empty($task['categories']) && is_array($task['categories'])) {
+      // 递归展平关键词数组并保留有效的标量字符串，防止子数组或非标量项导致最终被清空
+      $flatten_keywords = function ($input) use (&$flatten_keywords) {
+        $out = [];
+        if (is_array($input)) {
+          foreach ($input as $v) {
+            if (is_array($v)) {
+              $out = array_merge($out, $flatten_keywords($v));
+            } elseif (is_scalar($v)) {
+              $s = trim((string) $v);
+              // 保留所有非空标量字符串，包括 "Array"（稍后会被过滤）
+              if ($s !== '') $out[] = $s;
+            }
+          }
+        } elseif (is_string($input)) {
+          $items = preg_split('/[\n,]+/', str_replace(["\r\n", "\r"], "\n", $input));
+          foreach ($items as $it) {
+            $s = trim((string) $it);
+            if ($s !== '') $out[] = $s;
+          }
+        }
+        return array_values(array_unique($out));
+      };
+
+      foreach ($task['categories'] as $cat_name => &$cat_cfg) {
+        if (!is_array($cat_cfg)) {
+          $cat_cfg = ['keywords' => []];
+          continue;
+        }
+
+        if (isset($cat_cfg['keywords'])) {
+          $normalized = $flatten_keywords($cat_cfg['keywords']);
+          
+          // 如果规范化后的关键词是空或只包含 "Array"，则尝试从旧数据恢复
+          if (empty($normalized) || $normalized === ['Array']) {
+            if (isset($old_value['tasks'][$task_id]['categories'][$cat_name]['keywords'])) {
+              $old_kw = $old_value['tasks'][$task_id]['categories'][$cat_name]['keywords'];
+              // 只有当旧数据有效时才恢复
+              if (is_array($old_kw) && !empty($old_kw) && $old_kw !== ['Array']) {
+                $cat_cfg['keywords'] = $old_kw;
+                wp_ai_publish_log("[DEBUG][pre_update]   {$task_id}/{$cat_name} keywords已从旧数据恢复");
+              } else {
+                // 旧数据无效，设为空
+                $cat_cfg['keywords'] = [];
+              }
+            } else {
+              // 没有旧数据可恢复，设为空
+              $cat_cfg['keywords'] = [];
+            }
+          } else {
+            // 规范化成功，过滤掉 "Array" 字符串
+            $cat_cfg['keywords'] = array_values(array_filter($normalized, fn($v) => $v !== 'Array'));
+          }
+        } else {
+          $cat_cfg['keywords'] = [];
+        }
+      }
+      unset($cat_cfg);
+    }
+
+    // 记录规范化后的关键词状态
+    if (!empty($task['categories']) && is_array($task['categories'])) {
+      foreach ($task['categories'] as $cname => $ccfg) {
+        if (!is_array($ccfg)) continue;
+        $kw = $ccfg['keywords'] ?? 'NULL';
+        $kw_type = gettype($kw);
+        $kw_display = is_array($kw) ? '[' . implode(',', $kw) . ']' : (is_string($kw) ? $kw : $kw_type);
+        wp_ai_publish_log("[DEBUG][pre_update]   {$task_id}/{$cname} keywords规范化后 ({$kw_type}): {$kw_display}");
+      }
+    }
+  }
+  unset($task);
+
+  wp_ai_publish_log("[DEBUG][pre_update] 写入保护完成，返回规范化数据");
+
+  return $new_value;
+}, 10, 2);

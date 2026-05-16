@@ -65,6 +65,7 @@ add_action('wp_ajax_wp_ai_get_publish_status',   'wp_ai_get_publish_status_callb
 add_action('wp_ajax_wp_ai_stop_publish',          'wp_ai_stop_publish_callback');
 add_action('wp_ajax_wp_ai_delete_prompt_template', 'wp_ai_delete_prompt_template_callback');
 add_action('wp_ajax_wp_ai_delete_task', 'wp_ai_delete_task_callback');
+add_action('wp_ajax_wp_ai_toggle_task_pause', 'wp_ai_toggle_task_pause_callback');
 
 /**
  * 权限检查：要求管理员权限
@@ -193,6 +194,7 @@ function wp_ai_get_log_callback(): void
   check_ajax_referer('wp_ai_nonce');
   wp_ai_require_manage_options_ajax();
   $logs = get_option('wp_ai_publish_log', []);
+  $logs = array_reverse($logs); // 反转：最新日志显示在最上方
   wp_send_json_success($logs);
 }
 
@@ -446,9 +448,25 @@ function wp_ai_generate_callback(): void
 
     $cat_info = $categories[$cat_name] ?? [];
     $term     = get_term_by('name', $cat_name, 'category');
-    $cat_id   = $term ? (int) $term->term_id : 0;
+    $cat_id   = $term ? (int) $term->term_id : intval($cat_info['id'] ?? 0);
     $keywords = (array) ($cat_info['keywords'] ?? []);
     $topic    = implode(', ', $keywords);
+
+    // 分类不存在时记录警告（为后续邮件提醒提供数据）
+    if (!$term && $cat_id <= 0) {
+      wp_ai_publish_log(
+        "[WARNING] 任务 \"{$task_id}\" 的分类 \"{$cat_name}\" 在 WordPress 中已不存在，"
+          . '生成的内容将无法正确分配分类，请在任务设置中更新或删除此分类。'
+      );
+    } elseif (!$term && $cat_id > 0) {
+      $stale_term = term_exists((int) $cat_id, 'category');
+      if (!$stale_term) {
+        wp_ai_publish_log(
+          "[WARNING] 任务 \"{$task_id}\" 的分类 \"{$cat_name}\"（ID: {$cat_id}）在 WordPress 中已不存在，"
+            . '生成的内容将无法正确分配分类，请在任务设置中更新或删除此分类。'
+        );
+      }
+    }
 
     // 收集该分类下已有标题（去重）
     $existing_titles = $ai_generated_titles;
@@ -651,4 +669,60 @@ function wp_ai_delete_task_callback(): void
   }
 
   wp_send_json_error(['message' => __('任务不存在。', 'wp-ai-publish')]);
+}
+
+/**
+ * 切换任务的暂停/恢复状态。
+ *
+ * @return void
+ */
+function wp_ai_toggle_task_pause_callback(): void
+{
+  check_ajax_referer('wp_ai_nonce');
+  wp_ai_require_manage_options_ajax();
+
+  $task_id = isset($_POST['task_id']) ? sanitize_text_field(wp_unslash($_POST['task_id'])) : '';
+  if (empty($task_id)) {
+    wp_send_json_error(['message' => __('缺少任务 ID。', 'wp-ai-publish')]);
+    return;
+  }
+
+  $config = get_option('wp_ai_publish_config', []);
+  if (!is_array($config)) {
+    $config = [];
+  }
+
+  if (!isset($config['tasks'][$task_id])) {
+    wp_send_json_error(['message' => __('任务不存在。', 'wp-ai-publish')]);
+    return;
+  }
+
+  $current = !empty($config['tasks'][$task_id]['publish_settings']['paused']);
+  $config['tasks'][$task_id]['publish_settings']['paused'] = !$current;
+
+  // ===== 调试日志：记录所有任务关键词的原始状态 =====
+  wp_ai_publish_log("[DEBUG][toggle] ===== 开始调试 =====");
+  wp_ai_publish_log("[DEBUG][toggle] 操作任务: {$task_id}, 新状态: " . ($current ? '恢复' : '暂停'));
+  wp_ai_publish_log("[DEBUG][toggle] 任务总数: " . count($config['tasks']));
+  foreach ($config['tasks'] as $tid => $t) {
+    $cats = $t['categories'] ?? [];
+    if (is_array($cats)) {
+      foreach ($cats as $cname => $ccfg) {
+        $kw = $ccfg['keywords'] ?? 'NULL';
+        $kw_type = gettype($kw);
+        $kw_display = is_array($kw) ? '[' . implode(',', $kw) . ']' : (is_string($kw) ? $kw : $kw_type);
+        wp_ai_publish_log("[DEBUG][toggle]   {$tid}/{$cname} keywords ({$kw_type}): {$kw_display}");
+      }
+    }
+  }
+  // ===== 调试日志结束 =====
+
+  // 直接写回配置。统一的 pre_update_option 钩子会在写入时负责必要的规范化，
+  // 避免在多个位置重复实现可能导致的数据转换错误。
+  update_option('wp_ai_publish_config', $config);
+
+  $new_state = $config['tasks'][$task_id]['publish_settings']['paused'] ? '已暂停' : '已恢复';
+  wp_ai_publish_log("[DEBUG][ajax] 任务已{$new_state}: {$task_id}");
+
+  wp_send_json_success(['paused' => $config['tasks'][$task_id]['publish_settings']['paused']]);
 }

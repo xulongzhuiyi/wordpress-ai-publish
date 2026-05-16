@@ -618,6 +618,25 @@ jQuery(function ($) {
     });
   }
 
+  function initDailyTimeControls() {
+    $('#wp-ai-add-time').on('click', function () {
+      var $container = $('#daily-post-times-container');
+      var $rows = $container.find('.daily-time-row');
+      var $template = $rows.first().clone();
+      $template.find('input[type="time"]').val('');
+      $container.append($template);
+    });
+
+    $('#daily-post-times-container').on('click', '.wp-ai-remove-time', function () {
+      var $row = $(this).closest('.daily-time-row');
+      if ($('#daily-post-times-container .daily-time-row').length > 1) {
+        $row.remove();
+      } else {
+        $row.find('input[type="time"]').val('');
+      }
+    });
+  }
+
   function initTaskActions() {
     $('.wp-ai-delete-task').on('click', function () {
       var id = $(this).data('id');
@@ -656,6 +675,62 @@ jQuery(function ($) {
         $('#wp_ai_task_controls, #wp_ai_results_container').hide();
       }
     });
+
+    $(document).on('click', '.wp-ai-toggle-pause-task', function () {
+      var id = $(this).data('id');
+      ajax('wp_ai_toggle_task_pause', { task_id: id }, function () {
+        window.location.href = window.location.href;
+      }, function (err) {
+        var msg = __('操作失败', 'wp-ai-publish');
+        if (err && err.message) msg += ': ' + err.message;
+        alert(msg);
+      });
+    });
+  }
+
+  function initScheduleTimeRange() {
+    function syncHidden() {
+      var startDate = $('.wp-ai-schedule-start-date').val();
+      var startTime = $('.wp-ai-schedule-start-time').val();
+      var endDate = $('.wp-ai-schedule-end-date').val();
+      var endTime = $('.wp-ai-schedule-end-time').val();
+      $('.wp-ai-schedule-start-hidden').val((startDate && startTime) ? startDate + ' ' + startTime : '');
+      $('.wp-ai-schedule-end-hidden').val((endDate && endTime) ? endDate + ' ' + endTime : '');
+    }
+
+    $('.wp-ai-schedule-start-date, .wp-ai-schedule-start-time, .wp-ai-schedule-end-date, .wp-ai-schedule-end-time')
+      .on('change', syncHidden);
+
+    $('form').on('submit', function () {
+      syncHidden();
+      var startVal = $('.wp-ai-schedule-start-hidden').val();
+      var endVal = $('.wp-ai-schedule-end-hidden').val();
+      if (startVal && endVal && endVal <= startVal) {
+        alert(__('有效结束时间必须晚于有效开始时间。', 'wp-ai-publish'));
+        return false;
+      }
+    });
+  }
+
+  function initInsertFeaturedImageToggle() {
+    var $cb = $('input[name*="[insert_featured_image]"]');
+    var $wrap = $('#featured_image_position_wrap');
+    $cb.on('change', function () {
+      $wrap.toggle(this.checked);
+    });
+  }
+
+  function initImportDefaultsButton() {
+    if (typeof wp_ai_tpl_defaults === 'undefined') return;
+    $('#wp_ai_import_tpl_defaults').on('click', function () {
+      var d = wp_ai_tpl_defaults;
+      $('#tpl_name').val(d.name || '');
+      $('#tpl_site_intro').val(d.site_intro || '');
+      $('#tpl_content_purpose').val(d.content_purpose || '');
+      $('#tpl_site_context').val(d.site_context || '');
+      $('#tpl_title_req').val(d.title_requirements || '');
+      $('#tpl_summary_req').val(d.summary_requirements || '');
+    });
   }
 
   initTabs();
@@ -666,7 +741,15 @@ jQuery(function ($) {
   initMediaPicker();
   initLogControls();
   initTablePaginationAndBulk();
+  initDailyTimeControls();
   initTaskActions();
+  initScheduleTimeRange();
+  initInsertFeaturedImageToggle();
+  initImportDefaultsButton();
+
+  $('#wp-ai-task-paused').on('change', function () {
+    $('#wp-ai-task-paused-hidden').val(this.checked ? '1' : '');
+  });
 
   if ($('.wp-ai-log-page').length) {
     refreshLog();

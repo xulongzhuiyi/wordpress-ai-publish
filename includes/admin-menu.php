@@ -218,6 +218,46 @@ function wp_ai_publish_tasks_page(): void
 }
 
 /**
+ * 获取任务状态标签文本和样式。
+ *
+ * @param  array<string, mixed> $task
+ * @return array{text: string, color: string, bg_color: string}
+ */
+function wp_ai_get_task_status_badge(array $task): array
+{
+  $settings = $task['publish_settings'] ?? [];
+
+  // 检查是否已暂停
+  if (!empty($settings['paused'])) {
+    return [
+      'text' => __('[已暂停]', 'wp-ai-publish'),
+      'color' => '#d63638',
+      'bg_color' => '#fcf5f5',
+    ];
+  }
+
+  // 检查是否已结束
+  $schedule_end = $settings['schedule_end'] ?? '';
+  if ($schedule_end !== '') {
+    $current_dt = current_time('Y-m-d H:i');
+    if ($current_dt > $schedule_end) {
+      return [
+        'text' => __('[已结束]', 'wp-ai-publish'),
+        'color' => '#8b5c00',
+        'bg_color' => '#fffbe5',
+      ];
+    }
+  }
+
+  // 正常进行中
+  return [
+    'text' => __('[进行中]', 'wp-ai-publish'),
+    'color' => '#0073aa',
+    'bg_color' => '#f0f8ff',
+  ];
+}
+
+/**
  * 渲染任务列表视图。
  */
 function wp_ai_publish_render_task_list(array $tasks, string $page_url): void
@@ -263,8 +303,26 @@ function wp_ai_publish_render_task_list(array $tasks, string $page_url): void
               </td>
               <td><?php echo esc_html($task['prompt_template_id'] ?? 'default'); ?></td>
               <td><?php echo esc_html($mode_text); ?></td>
-              <td><?php echo esc_html($schedule_text); ?></td>
               <td>
+                <?php 
+                  $badge = wp_ai_get_task_status_badge($task);
+                  echo esc_html($schedule_text);
+                ?>
+                <span style="color:<?php echo esc_attr($badge['color']); ?>;background:<?php echo esc_attr($badge['bg_color']); ?>;font-weight:600;font-size:12px;margin-left:4px;padding:2px 6px;border-radius:3px;display:inline-block;"><?php echo esc_html($badge['text']); ?></span>
+              </td>
+              <td>
+                <?php 
+                  $is_paused = !empty($task['publish_settings']['paused']);
+                  $schedule_end = $task['publish_settings']['schedule_end'] ?? '';
+                  $is_ended = ($schedule_end !== '' && current_time('Y-m-d H:i') > $schedule_end);
+                ?>
+                <?php if ($is_paused): ?>
+                  <button type="button" class="button button-small wp-ai-toggle-pause-task button-primary" data-id="<?php echo esc_attr($id); ?>" style="background:#46b450;border-color:#46b450;"><?php esc_html_e('恢复', 'wp-ai-publish'); ?></button>
+                <?php elseif ($is_ended): ?>
+                  <button type="button" class="button button-small" style="color:#999;border-color:#999;cursor:not-allowed;" disabled><?php esc_html_e('暂停', 'wp-ai-publish'); ?></button>
+                <?php else: ?>
+                  <button type="button" class="button button-small wp-ai-toggle-pause-task" data-id="<?php echo esc_attr($id); ?>" style="color:#d63638;border-color:#d63638;"><?php esc_html_e('暂停', 'wp-ai-publish'); ?></button>
+                <?php endif; ?>
                 <a href="<?php echo esc_url(add_query_arg(['action' => 'edit', 'task_id' => $id], $page_url)); ?>" class="button button-small"><?php esc_html_e('编辑', 'wp-ai-publish'); ?></a>
                 <a href="<?php echo esc_url(add_query_arg(['action' => 'new', 'copy_id' => $id], $page_url)); ?>" class="button button-small"><?php esc_html_e('复制', 'wp-ai-publish'); ?></a>
                 <button type="button" class="button button-small wp-ai-delete-task" data-id="<?php echo esc_attr($id); ?>" style="color:#d63638; border-color:#d63638;"><?php esc_html_e('删除', 'wp-ai-publish'); ?></button>
@@ -479,6 +537,9 @@ function wp_ai_publish_render_task_form(array $tasks, string $task_id, string $m
           'featured_image_ids' => [],
           'article_max_tokens' => 2500,
           'article_temperature' => 0.7,
+          'paused'             => false,
+          'schedule_start'     => '',
+          'schedule_end'       => '',
         ],
         'ai_settings' => [
           'generation_count'   => 10,
@@ -492,6 +553,22 @@ function wp_ai_publish_render_task_form(array $tasks, string $task_id, string $m
       echo '<div class="notice notice-error"><p>' . esc_html__('错误：找不到任务。', 'wp-ai-publish') . '</p></div>';
       return;
     }
+  }
+
+  // 解析存储的生效时间（YYYY-MM-DD HH:MM → 日期 + 时间）
+  $schedule_start     = $task['publish_settings']['schedule_start'] ?? '';
+  $schedule_end       = $task['publish_settings']['schedule_end'] ?? '';
+  $schedule_start_date = '';
+  $schedule_start_time = '';
+  $schedule_end_date   = '';
+  $schedule_end_time   = '';
+  if ($schedule_start && preg_match('/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})$/', $schedule_start, $m)) {
+    $schedule_start_date = $m[1];
+    $schedule_start_time = $m[2];
+  }
+  if ($schedule_end && preg_match('/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})$/', $schedule_end, $m)) {
+    $schedule_end_date = $m[1];
+    $schedule_end_time = $m[2];
   }
 
   $back_url = admin_url('admin.php?page=wp-ai-publish');
@@ -620,10 +697,22 @@ function wp_ai_publish_render_task_form(array $tasks, string $task_id, string $m
           </tr>
 
           <tr class="schedule-field daily-field" <?php if (($task['publish_settings']['schedule_type'] ?? 'daily') !== 'daily') echo 'style="display:none;"'; ?>>
-            <th><label for="daily_post_times"><?php esc_html_e('每日发布时间 (多点)', 'wp-ai-publish'); ?></label></th>
+            <th><?php esc_html_e('每日发布时间 (多点)', 'wp-ai-publish'); ?></th>
             <td>
-              <input type="text" name="wp_ai_publish_config[tasks][<?php echo esc_attr($current_id); ?>][publish_settings][daily_post_times]" id="daily_post_times" value="<?php echo esc_attr(implode(',', $task['publish_settings']['daily_post_times'] ?? [])); ?>" class="regular-text" />
-              <p class="description"><?php esc_html_e('逗号隔开，例如: 09:00, 14:00, 20:00', 'wp-ai-publish'); ?></p>
+              <div id="daily-post-times-container">
+                <?php
+                $daily_times = $task['publish_settings']['daily_post_times'] ?? ['10:00', '15:00', '20:00'];
+                if (empty($daily_times)) $daily_times = ['10:00'];
+                foreach ($daily_times as $dt):
+                ?>
+                  <div class="daily-time-row" style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+                    <input type="time" name="wp_ai_publish_config[tasks][<?php echo esc_attr($current_id); ?>][publish_settings][daily_post_times][]" value="<?php echo esc_attr($dt); ?>" class="daily-time-input" style="width:140px;" />
+                    <button type="button" class="button wp-ai-remove-time" style="color:#d63638;border-color:#d63638;"><?php esc_html_e('移除', 'wp-ai-publish'); ?></button>
+                  </div>
+                <?php endforeach; ?>
+              </div>
+              <button type="button" class="button" id="wp-ai-add-time"><?php esc_html_e('+ 添加发布时间', 'wp-ai-publish'); ?></button>
+              <p class="description"><?php esc_html_e('点击"添加发布时间"增加时间槽，点击"移除"删除不需要的时间。', 'wp-ai-publish'); ?></p>
             </td>
           </tr>
 
@@ -669,6 +758,39 @@ function wp_ai_publish_render_task_form(array $tasks, string $task_id, string $m
               <input type="time" name="wp_ai_publish_config[tasks][<?php echo esc_attr($current_id); ?>][publish_settings][schedule_time]" id="schedule_time" value="<?php echo esc_attr($task['publish_settings']['schedule_time'] ?? '10:00'); ?>" />
             </td>
           </tr>
+
+          <tr>
+            <th><label><?php esc_html_e('有效开始时间', 'wp-ai-publish'); ?></label></th>
+            <td>
+              <input type="date" class="wp-ai-schedule-start-date" value="<?php echo esc_attr($schedule_start_date); ?>" />
+              <input type="time" class="wp-ai-schedule-start-time" value="<?php echo esc_attr($schedule_start_time); ?>" />
+              <input type="hidden" name="wp_ai_publish_config[tasks][<?php echo esc_attr($current_id); ?>][publish_settings][schedule_start]"
+                class="wp-ai-schedule-start-hidden" value="<?php echo esc_attr($schedule_start); ?>" />
+              <p class="description"><?php esc_html_e('可选：设置任务生效起始时间。留空表示立即生效。', 'wp-ai-publish'); ?></p>
+            </td>
+          </tr>
+          <tr>
+            <th><label><?php esc_html_e('有效结束时间', 'wp-ai-publish'); ?></label></th>
+            <td>
+              <input type="date" class="wp-ai-schedule-end-date" value="<?php echo esc_attr($schedule_end_date); ?>" />
+              <input type="time" class="wp-ai-schedule-end-time" value="<?php echo esc_attr($schedule_end_time); ?>" />
+              <input type="hidden" name="wp_ai_publish_config[tasks][<?php echo esc_attr($current_id); ?>][publish_settings][schedule_end]"
+                class="wp-ai-schedule-end-hidden" value="<?php echo esc_attr($schedule_end); ?>" />
+              <p class="description"><?php esc_html_e('可选：设置任务失效时间。留空表示永不过期。', 'wp-ai-publish'); ?></p>
+            </td>
+          </tr>
+          <tr>
+            <th><label><?php esc_html_e('任务状态', 'wp-ai-publish'); ?></label></th>
+            <td>
+              <label>
+                <input type="checkbox" id="wp-ai-task-paused" <?php checked(!empty($task['publish_settings']['paused'])); ?> />
+                <?php esc_html_e('暂停此任务（暂停后定时任务将跳过此任务）', 'wp-ai-publish'); ?>
+              </label>
+              <input type="hidden" name="wp_ai_publish_config[tasks][<?php echo esc_attr($current_id); ?>][publish_settings][paused]"
+                id="wp-ai-task-paused-hidden" value="<?php echo !empty($task['publish_settings']['paused']) ? '1' : ''; ?>" />
+              <p class="description"><?php esc_html_e('暂停后，定时任务不会执行此任务，但已生成的内容和设置不会丢失。', 'wp-ai-publish'); ?></p>
+            </td>
+          </tr>
         </table>
 
         <h2 style="margin-top:30px; border-bottom:1px solid #eee; padding-bottom:10px;"><?php esc_html_e('生成策略', 'wp-ai-publish'); ?></h2>
@@ -708,6 +830,22 @@ function wp_ai_publish_render_task_form(array $tasks, string $task_id, string $m
               <p class="description"><?php esc_html_e('可以选择多张图片，进入媒体库以后按住 Ctrl 键进行多选', 'wp-ai-publish'); ?></p>
             </td>
           </tr>
+          <tr>
+            <th><?php esc_html_e('正文插入特色图片', 'wp-ai-publish'); ?></th>
+            <td>
+              <label>
+                <input type="checkbox" name="wp_ai_publish_config[tasks][<?php echo esc_attr($current_id); ?>][publish_settings][insert_featured_image]" value="1" <?php checked(!empty($task['publish_settings']['insert_featured_image'])); ?>>
+                <?php esc_html_e('将特色图片插入文章正文', 'wp-ai-publish'); ?>
+              </label>
+              <div id="featured_image_position_wrap" style="margin-top:8px;<?php echo empty($task['publish_settings']['insert_featured_image']) ? ' display:none;' : ''; ?>">
+                <select name="wp_ai_publish_config[tasks][<?php echo esc_attr($current_id); ?>][publish_settings][featured_image_position]">
+                  <option value="top" <?php selected($task['publish_settings']['featured_image_position'] ?? '', 'top'); ?>><?php esc_html_e('文章头部', 'wp-ai-publish'); ?></option>
+                  <option value="after_first_p" <?php selected($task['publish_settings']['featured_image_position'] ?? '', 'after_first_p'); ?>><?php esc_html_e('第一段后面', 'wp-ai-publish'); ?></option>
+                </select>
+              </div>
+              <p class="description"><?php esc_html_e('开启后，文章发布时自动将特色图片插入到正文指定位置', 'wp-ai-publish'); ?></p>
+            </td>
+          </tr>
         </table>
       </div>
 
@@ -722,12 +860,36 @@ function wp_ai_publish_render_task_form(array $tasks, string $task_id, string $m
  */
 function wp_ai_render_hidden_task_fields(string $task_id, array $task): void
 {
+  // 递归展平数组，避免多维数组被转换为 "Array" 字符串
+  $flatten_array_value = function ($val) use (&$flatten_array_value) {
+    if (!is_array($val)) {
+      return $val;
+    }
+    $result = [];
+    foreach ($val as $v) {
+      if (is_array($v)) {
+        // 递归展平内层数组
+        $flat = $flatten_array_value($v);
+        if (is_array($flat)) {
+          $result = array_merge($result, $flat);
+        } else {
+          $result[] = $flat;
+        }
+      } else {
+        $result[] = $v;
+      }
+    }
+    return $result;
+  };
+
   foreach ($task as $key => $val) {
     if ($key === 'categories') {
       foreach ($val as $cat_name => $cat_cfg) {
         foreach ($cat_cfg as $ckey => $cval) {
           if (is_array($cval)) {
-            $cval = implode(',', $cval);
+            // 使用展平函数处理数组，避免嵌套数组变成 "Array"
+            $flat = $flatten_array_value($cval);
+            $cval = implode(',', $flat);
           }
           printf(
             '<input type="hidden" name="wp_ai_publish_config[tasks][%s][categories][%s][%s]" value="%s" />',
@@ -888,6 +1050,20 @@ function wp_ai_publish_prompt_page(): void
   }
 
   $page_url = admin_url('admin.php?page=wp-ai-publish-prompt');
+
+  // 计算「默认值」：从默认模板取值，空则回退到旧版 prompt_template/site_info
+  $default_tpl  = $config['prompt_templates']['default'] ?? [];
+  $legacy_pt    = $config['prompt_template'] ?? [];
+  $legacy_si    = $config['site_info'] ?? [];
+  $tpl_defaults = [
+    'name'                 => (!empty($default_tpl['name']) ? $default_tpl['name'] : ''),
+    'site_intro'           => (!empty($default_tpl['site_intro']) ? $default_tpl['site_intro'] : ($legacy_si['site_intro'] ?? '')),
+    'content_purpose'      => (!empty($default_tpl['content_purpose']) ? $default_tpl['content_purpose'] : ($legacy_si['content_purpose'] ?? '')),
+    'site_context'         => (!empty($default_tpl['site_context']) ? $default_tpl['site_context'] : ($legacy_si['site_context'] ?? '')),
+    'title_requirements'   => (!empty($default_tpl['title_requirements']) ? $default_tpl['title_requirements'] : ($legacy_pt['title_requirements'] ?? '')),
+    'summary_requirements' => (!empty($default_tpl['summary_requirements']) ? $default_tpl['summary_requirements'] : ($legacy_pt['summary_requirements'] ?? '')),
+  ];
+  wp_add_inline_script('wp-ai-publish-js', 'var wp_ai_tpl_defaults = ' . wp_json_encode($tpl_defaults) . ';', 'before');
 ?>
   <div class="wrap">
     <h1 style="display:flex; align-items:center; gap:12px;">
@@ -956,6 +1132,13 @@ function wp_ai_publish_prompt_page(): void
         <?php echo $mode === 'new'
           ? esc_html__('创建新的指令模板，保存后可在生成任务中选择使用。', 'wp-ai-publish')
           : esc_html__('修改此指令模板的内容与要求，保存将立即生效。', 'wp-ai-publish'); ?>
+      </p>
+
+      <p style="display:flex; gap:8px; align-items:center; margin-bottom:16px;">
+        <button type="button" id="wp_ai_import_tpl_defaults" class="button button-secondary">
+          <?php esc_html_e('一键导入默认值', 'wp-ai-publish'); ?>
+        </button>
+        <span class="description"><?php esc_html_e('从"默认模板"填充字段内容，空字段使用旧版配置兜底。', 'wp-ai-publish'); ?></span>
       </p>
 
       <form method="post" action="options.php">
@@ -1064,7 +1247,7 @@ function wp_ai_publish_prompt_page(): void
           _ajax_nonce: wp_ai.nonce
         }, function(res) {
           if (res.success) {
-            location.reload();
+            window.location.href = window.location.href;
           } else {
             alert('<?php echo esc_js(__('删除失败', 'wp-ai-publish')); ?>');
           }
