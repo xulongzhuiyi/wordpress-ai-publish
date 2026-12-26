@@ -46,11 +46,12 @@ node --check assets/geo-sidebar.js
 ## UI 改版工作流
 
 - 任何后台 UI 改版、界面设计优化任务，先读取 [docs/ui/README.md](docs/ui/README.md)、[docs/ui/HANDOFF.md](docs/ui/HANDOFF.md) 与规范库 `Instructions/Global/ui-optimization-execution.md`。
-- 严格按阶段 00–08 推进；Gate 1（Wireframe）、阶段 03 高保真确认、Gate 2（Demo）和每批人工验收均不得跳过或代填。
+- 默认严格按阶段 00–08 推进；Gate 1（Wireframe）、阶段 03 高保真确认、Gate 2（Demo）和每批人工验收不得代填或擅自跳过。用户明确指示直接修改真实页面时，以用户最新指令为准，并在 `docs/DECISIONS.md` 与交接记录中写明授权范围。
 - 本项目的 UI 改版只允许修改 UI 呈现层，不得改动业务逻辑、API、数据库、选项名、权限/Nonce、路由、表单字段、Prompt 规则或更新源。
 - 技术栈经用户批准为 Tailwind CSS v4、Alpine.js 3、Font Awesome Free 7、Tabulator 6.3.0；Tabulator 仅用于“生成结果”表格，资源采用固定版本国内 CDN，并仅通过插件后台页面的 WordPress enqueue 加载。
 - Gutenberg GEO 侧边栏不纳入本次后台 UI 改版，不得向 Gutenberg 注入上述后台依赖。
-- 未获对应 Gate 批准前，不得修改真实页面或业务代码；每个实施批次完成后必须停下等待用户验收。
+- 未获对应 Gate 批准或用户明确直接实施授权前，不得修改真实页面或业务代码；每个实施批次完成后按用户确认的节奏停下等待验收。
+- 当前 UI 改版记录：HF-v1.0 已确认；用户已明确授权跳过独立 HTML Demo/Gate 2，直接实施真实插件 UI（见 [ADR-006](docs/DECISIONS.md) 与 [HANDOFF H-0005](docs/ui/HANDOFF.md)）；该授权只适用于本次改版。
 
 ## 允许与禁止
 

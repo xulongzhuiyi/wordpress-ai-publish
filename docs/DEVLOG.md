@@ -2,6 +2,87 @@
 
 > 按日期倒序排列，不复制 Git 提交列表。历史条目如无当时验证证据，明确标注“未验证”。
 
+## 2026-12-26 — HF-v1.0 确认后直接实施真实插件 UI（跳过独立 HTML Demo）
+
+### 完成内容
+
+- 记录用户对高保真设计规格的确认：“确认 HF-v1.0，进入阶段 04 HTML Demo 开发，并同步 GitHub。”
+- 记录用户随后明确授权流程调整：“不用写html模拟器了，直接修改插件代码吧”；新增 ADR-006，将阶段 04–06 独立 HTML Demo 与 Gate 2 标记为“已跳过（用户授权）”，直接在真实插件模板、`admin.js` 与 `admin.css` 中实施四批次 UI 改造。
+- 共享基础：插件后台页通过 WordPress enqueue 加载固定版本 Tailwind CSS 4.3.3、Alpine.js 3.14.1、Font Awesome Free 7.0.0；Tabulator 6.3.0 仅用于“生成结果”页；Tailwind 只输出 theme + utilities，不加载全局 Preflight。
+- 任务管理：列表页新增任务状态摘要条、桌面任务表、手机任务卡片与更多菜单；任务表单新增章节导航、Alpine 发布频率显隐、分类新增、固定保存栏。
+- 生成结果与控制台：使用 Tabulator 6.3.0 渲染结果，保留服务端分页/筛选/排序；新增 Filter Bar、批量选择、列显隐、侧边编辑抽屉；手机端显示勾选、标题（含状态）与 44×44 图标操作按钮，内部横向溢出为 0。
+- 指令模板与 API 配置：模板列表/编辑表面化、GEO 规则默认折叠、导入默认值；API Key 显示/隐藏与安全说明。
+- 运行日志、教程与更新页：结构化日志详情与模块过滤、Switch 开关、清除确认；教程页内目录与阅读区；在线更新页以 `body.wp-ai-update-compat` + `admin.css` 做兼容适配，未修改 `includes/auto-updater.php`。
+- 统一确认弹窗、Toast、错误提示关闭按钮、确认弹窗焦点陷阱、`prefers-reduced-motion` 降级与“跳到主内容”链接。
+- 未修改业务逻辑、AJAX action、数据库结构、字段名、权限/Nonce、路由、Prompt 规则或更新源；Gutenberg GEO 侧边栏未修改。
+
+### 遇到的问题
+
+- Tailwind 浏览器运行时的默认 Preflight 可能重置 WordPress 后台原生样式。
+- 手机端 Tabulator 在 `fitColumns` 下因多列最小宽度之和超过视口，操作列被挤出可见区域。
+- 在线更新页由独立组件 `includes/auto-updater.php` 输出，且不在 `wp-ai-publish*` page slug 范围内，原先不会获得后台样式。
+- 旧版使用 `window.alert/confirm`，没有统一视觉、焦点陷阱和可关闭的错误提示。
+
+### 解决方法
+
+- Tailwind 仅加载 `tailwindcss/theme.css` 与 `tailwindcss/utilities.css`，跳过 Preflight；全部新 Token/组件样式限定在 `.wp-ai-admin` 或更新页 `body.wp-ai-update-compat` 作用域内。
+- 手机端隐藏摘要/分类/状态列/时间列，将状态徽章并入标题单元格；通过 Tabulator 列定义调整标题最小宽度与紧凑操作列，操作按钮保持 44×44 触控面积。
+- 增加后台 page slug 识别与 `admin_body_class`，更新页仅加载 `admin.css`；用更高特异性的作用域规则覆盖 `.wpu-card`、`.wpu-badge`、`.wpu-source` 等现有输出，保持通用升级组件独立维护。
+- 用统一 Dialog/Toast 替换原生提示；确认弹窗支持 Esc、Tab/Shift+Tab 焦点循环与关闭后返回焦点；错误 Toast 保留关闭按钮，不自动消失。
+
+### 验证（证据）
+
+- 已运行：全量 PHP lint、`node --check admin.js`、`node --check assets/geo-sidebar.js`、`git diff --check` → 全部通过。
+- 已运行：真实插件模板临时渲染环境（WordPress 函数桩 + 真实 `admin-menu.php`、`admin.js`、`admin.css`）浏览器回归 → 8 个页面 × 1440/768/390 共 24 组，控制台错误 0、页面横向溢出 0。
+- 已运行：结果表筛选（12→4→12）、编辑抽屉保存 AJAX、批量删除确认、手机端列布局（`__select`/`title`/`__actions`，内部溢出 0，操作按钮 44×44）；任务表单 Alpine 每周/每日切换与新增分类；模板 GEO 折叠与恢复默认；API Key 显示/隐藏与错误 Toast 关闭；日志展开/清除；确认弹窗焦点陷阱。
+- 已运行：在线更新页兼容样式 1440/390 → 容器 `max-width: 64rem`、卡片/徽章/来源块覆盖生效、页面溢出 0；更新页仅加载 `admin.css`，结果页脚本依赖顺序为 Tailwind → Tabulator → admin.js → Alpine。
+- 未测试：尚未把本轮 `main` 版本安装到真实 WordPress 测试站点，未验证 WP 后台外壳样式隔离、Sticky 偏移、Gutenberg GEO 侧边栏隔离与 AI 生成/发布端到端业务。
+
+### 遗留
+
+- 需在真实 WordPress 测试站点完成最终视觉与业务回归，并由用户完成阶段 08 验收。
+- 发布元数据中 `Tested up to: 6.7` 与 `README.txt` / 更新服务 JSON 的 `6.9.5` 差异仍待维护者确认。
+
+### 相关提交
+
+- 本轮 UI 代码与文档提交并推送至 GitHub `main`（提交后可通过 `git log -1` 查看）。
+
+## 2026-12-26 — 阶段 03 高保真 UI 设计
+
+### 完成内容
+
+- 读取更新后的阶段 03 任务书与验收标准，基于已批准 WF-v1.0 产出高保真设计规格 HF-v1.0。
+- 定义 Art Direction、语义 Design Tokens、Typography/Color/Spacing/Surface/Radius/Shadow/Z-index、少边框与功能性边框例外、组件样式与交互状态矩阵。
+- 产出 Motion Specification（HF-Motion-v1.0），明确 P0/P1/P2、Duration/Easing、reduced-motion 和降级策略。
+- 产出验证点与待验证参数（HF-Validation-v1.0），记录规范冲突、Tailwind 浏览器运行时风险、图表不适用与 AI 自检。
+- 更新 `docs/ui/HANDOFF.md` H-0004、`docs/ui/README.md` 与 `docs/STATUS.md`；未修改 PHP/JS/CSS 或业务配置，未创建可运行 Demo。
+
+### 遇到的问题
+
+- 阶段 03 任务书包含通用的“高级布局”提示，但后台信息密集页面应优先采用后台规范的标准 Data Workspace/Settings Layout；已按执行总指令优先级记录为 C-01。
+- Tailwind CSS v4 浏览器运行时与 WordPress 后台全局样式的隔离仍需真实浏览器验证；当前按用户确认的 CDN 方案保留，并记录为 Demo 验证项。
+
+### 解决方法
+
+- 采用 WordPress 原生、Surface-first、少边框、克制动效的高保真视觉方向；主色/状态色/控件边界/焦点环均计算对比度并记录。
+- P0 覆盖所有实际交互元素；P1 仅选择 Accordion、Dialog/Drawer、Toast、必要 Tooltip 与轻量反馈；P2 高级动效不采用。
+- 阶段 03 完成后停在独立强制确认点，等待用户确认 HF-v1.0；未确认前不进入阶段 04 Demo。
+
+### 验证（证据）
+
+- 已运行：对比度计算 → 主要文本 15.89:1、辅助文本 5.53:1、白字/主色 5.17:1、控件边界 3.24:1、焦点环 5.17:1 等关键组合达到 WCAG AA 目标，退出码 0。
+- 已运行：Markdown 相对链接/格式检查 → 19 个 Markdown 文件、74 个相对链接、`MD_LINKS_MISSING=[]`、无未闭合代码围栏，退出码 0。
+- 已运行：文件范围检查 → `NO_PHP_JS_CSS_CHANGES`，退出码 0。
+- 未测试：未在真实浏览器/WP 后台验证视觉效果、Tailwind 隔离、Tabulator 高度和响应式；阶段 04–06 Demo 与阶段 07 测试站点将补充证据。
+
+### 遗留
+
+- 等待用户明确确认 HF-v1.0（视觉方向、Tokens、组件与状态、Motion、响应式/无障碍与验证点）；确认后才能进入阶段 04。
+
+### 相关提交
+
+- 本轮阶段 03 文档后随 HF-v1.0 确认与真实插件 UI 实施一并提交并推送至 GitHub `main`（见最新条目）。
+
 ## 2026-12-26 — Gate 1 批准与阶段文档同步
 
 ### 完成内容

@@ -1,90 +1,1021 @@
-.nav-tab-wrapper {
-  margin-bottom: 12px;
-  border-bottom: 1px solid #c3c4c7;
+/* WordPress AI Publish - scoped admin UI system
+ * Tailwind CSS v4 (theme + utilities only, no global preflight) is loaded on plugin pages.
+ * All tokens and component overrides are scoped to .wp-ai-admin to protect WP admin chrome.
+ */
+
+[x-cloak] {
+  display: none !important;
 }
 
-.nav-tab {
-  cursor: pointer;
+.wp-ai-admin,
+body.wp-ai-update-compat #wpbody-content .wrap {
+  --wpa-bg-page: #f0f0f1;
+  --wpa-surface: #ffffff;
+  --wpa-surface-muted: #f6f7f7;
+  --wpa-surface-hover: #f0f6fc;
+  --wpa-primary-tint: #eaf3fb;
+  --wpa-text: #1d2327;
+  --wpa-text-secondary: #50575e;
+  --wpa-text-muted: #646970;
+  --wpa-border-subtle: #dcdcde;
+  --wpa-border-control: #8c8f94;
+  --wpa-primary: #2271b1;
+  --wpa-primary-hover: #135e96;
+  --wpa-primary-active: #0a4b78;
+  --wpa-success: #146c43;
+  --wpa-success-bg: #edf7f0;
+  --wpa-warning: #8a4f00;
+  --wpa-warning-bg: #fff8e5;
+  --wpa-error: #b32d2e;
+  --wpa-error-bg: #fcf0f1;
+  --wpa-info: #135e96;
+  --wpa-info-bg: #eaf3fb;
+  --wpa-focus: #2271b1;
+  --wpa-overlay: rgba(29, 35, 39, 0.45);
+  --wpa-radius-control: 4px;
+  --wpa-radius-inner: 8px;
+  --wpa-radius-surface: 10px;
+  --wpa-radius-pill: 999px;
+  --wpa-shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --wpa-shadow-sm: 0 2px 6px rgba(16, 24, 40, 0.08);
+  --wpa-shadow-md: 0 10px 24px rgba(16, 24, 40, 0.14);
+  --wpa-shadow-focus: 0 0 0 2px #ffffff, 0 0 0 4px #2271b1;
+  --wpa-duration-press: 100ms;
+  --wpa-duration-fast: 140ms;
+  --wpa-duration-base: 180ms;
+  --wpa-duration-expand: 220ms;
+  --wpa-duration-collapse: 160ms;
+  --wpa-duration-progress: 200ms;
+  --wpa-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --wpa-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --wpa-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  color: var(--wpa-text);
+  font-size: 14px;
+  line-height: 1.6;
 }
 
-.wp-ai-tab-content {
-  display: none;
-  background: #fff;
-  border: 1px solid #c3c4c7;
-  border-top: none;
+/* Scoped base reset: zero-specificity so Tailwind utilities always win. */
+:where(.wp-ai-admin),
+:where(.wp-ai-admin) *,
+:where(.wp-ai-admin) *::before,
+:where(.wp-ai-admin) *::after {
+  box-sizing: border-box;
+}
+
+:where(.wp-ai-admin) :where(h1, h2, h3, h4, h5, h6, p, ul, ol, dl, dd, figure, blockquote) {
+  margin: 0;
+}
+
+:where(.wp-ai-admin) :where(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+:where(.wp-ai-admin) a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.wp-ai-admin .wpa-panel {
+  background: var(--wpa-surface);
+  border-radius: var(--wpa-radius-surface);
+  box-shadow: var(--wpa-shadow-sm);
+  padding: 20px;
+}
+
+.wp-ai-admin .wpa-panel-muted {
+  background: var(--wpa-surface-muted);
+  border-radius: var(--wpa-radius-inner);
   padding: 16px;
 }
 
-.wp-ai-progress-wrap {
-  width: 100%;
-  height: 12px;
-  background: #f0f0f1;
-  border-radius: 999px;
-  overflow: hidden;
-  margin: 10px 0 16px;
+.wp-ai-admin .wpa-section-title {
+  color: var(--wpa-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
-.wp-ai-progress-bar {
+.wp-ai-admin .wpa-description {
+  color: var(--wpa-text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.wp-ai-admin .wpa-muted {
+  color: var(--wpa-text-muted);
+}
+
+.wp-ai-admin .wpa-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--wpa-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.wp-ai-admin .wpa-status-info {
+  color: var(--wpa-info);
+  background: var(--wpa-info-bg);
+}
+
+.wp-ai-admin .wpa-status-success {
+  color: var(--wpa-success);
+  background: var(--wpa-success-bg);
+}
+
+.wp-ai-admin .wpa-status-warning {
+  color: var(--wpa-warning);
+  background: var(--wpa-warning-bg);
+}
+
+.wp-ai-admin .wpa-status-error {
+  color: var(--wpa-error);
+  background: var(--wpa-error-bg);
+}
+
+.wp-ai-admin .wpa-status-neutral {
+  color: var(--wpa-text-secondary);
+  background: var(--wpa-surface-muted);
+}
+
+.wp-ai-admin .wpa-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 12px;
+  border-radius: var(--wpa-radius-pill);
+  background: var(--wpa-surface-muted);
+  color: var(--wpa-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background var(--wpa-duration-fast) var(--wpa-ease-standard);
+}
+
+.wp-ai-admin .wpa-chip:hover {
+  background: var(--wpa-surface-hover);
+  color: var(--wpa-text);
+}
+
+.wp-ai-admin .wpa-chip.is-active {
+  background: var(--wpa-primary-tint);
+  color: var(--wpa-primary);
+}
+
+.wp-ai-admin .wpa-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--wpa-shadow-focus);
+}
+
+/* WordPress buttons inside plugin pages */
+.wp-ai-admin .button,
+.wp-ai-admin .button-secondary,
+.wp-ai-admin .page-title-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--wpa-radius-control);
+  background: var(--wpa-surface-muted);
+  color: var(--wpa-text);
+  box-shadow: var(--wpa-shadow-xs);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--wpa-duration-fast) var(--wpa-ease-standard), color var(--wpa-duration-fast) var(--wpa-ease-standard), box-shadow var(--wpa-duration-fast) var(--wpa-ease-standard);
+}
+
+.wp-ai-admin .button:hover,
+.wp-ai-admin .button-secondary:hover,
+.wp-ai-admin .page-title-action:hover {
+  background: var(--wpa-surface-hover);
+  color: var(--wpa-text);
+}
+
+.wp-ai-admin .button:focus-visible,
+.wp-ai-admin .button-secondary:focus-visible,
+.wp-ai-admin .page-title-action:focus-visible {
+  outline: none;
+  box-shadow: var(--wpa-shadow-focus);
+}
+
+.wp-ai-admin .button-primary {
+  background: var(--wpa-primary);
+  color: #ffffff;
+}
+
+.wp-ai-admin .button-primary:hover {
+  background: var(--wpa-primary-hover);
+  color: #ffffff;
+}
+
+.wp-ai-admin .button-primary:active {
+  background: var(--wpa-primary-active);
+}
+
+.wp-ai-admin .button-small {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.wp-ai-admin .button:disabled,
+.wp-ai-admin .button.disabled,
+.wp-ai-admin .button-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.wp-ai-admin .wpa-danger-button {
+  background: var(--wpa-error-bg);
+  color: var(--wpa-error);
+}
+
+.wp-ai-admin .wpa-danger-button:hover {
+  background: #f9e1e3;
+  color: var(--wpa-error);
+}
+
+.wp-ai-admin .button.updating-message::before {
+  margin: 0 4px 0 0;
+}
+
+/* WordPress notices: keep native semantics, soften spacing only */
+.wp-ai-admin .notice {
+  margin: 16px 0;
+  border-radius: var(--wpa-radius-inner);
+  box-shadow: var(--wpa-shadow-xs);
+}
+
+/* WordPress form tables */
+.wp-ai-admin .form-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.wp-ai-admin .form-table th {
+  width: 190px;
+  padding: 14px 18px 14px 0;
+  vertical-align: top;
+  color: var(--wpa-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.wp-ai-admin .form-table td {
+  padding: 10px 0;
+  vertical-align: top;
+  color: var(--wpa-text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.wp-ai-admin .form-table p.description,
+.wp-ai-admin .description {
+  margin-top: 6px;
+  color: var(--wpa-text-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.wp-ai-admin .form-table :where(input[type="text"], input[type="number"], input[type="url"], input[type="date"], input[type="time"], input[type="datetime-local"], input[type="password"], input[type="search"], select, textarea) {
+  width: 100%;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--wpa-border-control);
+  border-radius: var(--wpa-radius-control);
+  background: #ffffff;
+  color: var(--wpa-text);
+  font-size: 14px;
+  line-height: 1.5;
+  box-shadow: none;
+}
+
+.wp-ai-admin .form-table :where(textarea) {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.wp-ai-admin .form-table textarea.wpa-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.wp-ai-admin .form-table :where(input[type="number"].small-text, input.small-text) {
+  width: 96px;
+  max-width: 100%;
+}
+
+.wp-ai-admin .form-table :where(input[type="text"]:focus, input[type="number"]:focus, input[type="url"]:focus, input[type="date"]:focus, input[type="time"]:focus, input[type="datetime-local"]:focus, input[type="password"]:focus, input[type="search"]:focus, select:focus, textarea:focus) {
+  outline: none;
+  border-color: var(--wpa-focus);
+  box-shadow: var(--wpa-shadow-focus);
+}
+
+.wp-ai-admin .form-table input[type="checkbox"],
+.wp-ai-admin .form-table input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  margin: 0 6px 0 0;
+  vertical-align: -3px;
+  accent-color: var(--wpa-primary);
+}
+
+.wp-ai-admin .form-table label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--wpa-text);
+}
+
+.wp-ai-admin .form-table fieldset label {
+  margin-right: 16px;
+}
+
+/* WordPress list tables retained for compact nested tables */
+.wp-ai-admin .wp-list-table {
+  width: 100%;
+  border: 0;
+  border-collapse: collapse;
+  border-radius: var(--wpa-radius-inner);
+  background: var(--wpa-surface);
+  box-shadow: var(--wpa-shadow-xs);
+  overflow: hidden;
+}
+
+.wp-ai-admin .wp-list-table thead th {
+  padding: 10px 12px;
+  background: var(--wpa-surface-muted);
+  color: var(--wpa-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.wp-ai-admin .wp-list-table td {
+  padding: 10px 12px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--wpa-border-subtle);
+  color: var(--wpa-text-secondary);
+}
+
+.wp-ai-admin .wp-list-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.wp-ai-admin .wp-list-table tbody tr:hover {
+  background: var(--wpa-surface-hover);
+}
+
+.wp-ai-admin .wp-list-table :where(input[type="text"], input[type="number"], select, textarea) {
+  width: 100%;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid var(--wpa-border-control);
+  border-radius: var(--wpa-radius-control);
+  background: #ffffff;
+  color: var(--wpa-text);
+  font-size: 13px;
+}
+
+.wp-ai-admin .wp-list-table :where(textarea) {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.wp-ai-admin .wp-list-table :where(input:focus, select:focus, textarea:focus) {
+  outline: none;
+  border-color: var(--wpa-focus);
+  box-shadow: var(--wpa-shadow-focus);
+}
+
+/* Switch control for native checkbox */
+.wp-ai-admin .wpa-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  cursor: pointer;
+  color: var(--wpa-text);
+}
+
+.wp-ai-admin .wpa-switch input[type="checkbox"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.wp-ai-admin .wpa-switch-track {
+  position: relative;
+  display: inline-flex;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--wpa-border-control);
+  transition: background var(--wpa-duration-press) var(--wpa-ease-standard);
+}
+
+.wp-ai-admin .wpa-switch-knob {
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.24);
+  transition: transform var(--wpa-duration-press) var(--wpa-ease-standard);
+}
+
+.wp-ai-admin .wpa-switch input[type="checkbox"]:checked + .wpa-switch-track {
+  background: var(--wpa-primary);
+}
+
+.wp-ai-admin .wpa-switch input[type="checkbox"]:checked + .wpa-switch-track .wpa-switch-knob {
+  transform: translateX(20px);
+}
+
+.wp-ai-admin .wpa-switch input[type="checkbox"]:focus-visible + .wpa-switch-track {
+  outline: none;
+  box-shadow: var(--wpa-shadow-focus);
+}
+
+.wp-ai-admin .wpa-switch input[type="checkbox"]:disabled + .wpa-switch-track {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Progress bars */
+.wp-ai-admin .wp-ai-progress-wrap {
+  width: 100%;
+  height: 8px;
+  margin: 12px 0;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--wpa-surface-muted);
+}
+
+.wp-ai-admin .wp-ai-progress-bar {
   width: 0;
   height: 100%;
-  background: linear-gradient(90deg, #2271b1, #72aee6);
-  transition: width .2s ease;
+  border-radius: 999px;
+  background: var(--wpa-primary);
+  transition: width var(--wpa-duration-progress) linear;
 }
 
-#wp_ai_generated_table textarea {
-  width: 100%;
-  min-height: 90px;
-}
-
-#wp_ai_generated_table input[type="text"] {
-  width: 100%;
-}
-
-.wp-ai-featured-image-item {
+/* Featured image previews (legacy admin.js markup) */
+.wp-ai-admin .wp-ai-featured-image-item {
   position: relative;
-  display: inline-block;
-  margin: 5px;
+  display: inline-flex;
+  width: 100px;
+  align-items: center;
+  justify-content: center;
+  margin: 4px;
   vertical-align: top;
 }
 
-.wp-ai-featured-image-item img {
-  border: 1px solid #dcdcde;
-  border-radius: 4px;
+.wp-ai-admin .wp-ai-featured-image-item img {
   display: block;
-  transition: transform 0.2s ease;
+  width: 100%;
+  height: 100px;
+  object-fit: cover;
+  border-radius: var(--wpa-radius-inner);
+  box-shadow: var(--wpa-shadow-xs);
 }
 
-.wp-ai-featured-image-item:hover img {
-  transform: scale(1.02);
-  border-color: #2271b1;
+/* Global plugin toast (appended from admin.js) */
+.wp-ai-admin .wp-ai-toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border-radius: var(--wpa-radius-inner);
+  background: var(--wpa-surface);
+  color: var(--wpa-text);
+  box-shadow: var(--wpa-shadow-md);
+  font-size: 14px;
+  line-height: 1.6;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity var(--wpa-duration-base) var(--wpa-ease-enter), transform var(--wpa-duration-base) var(--wpa-ease-enter);
 }
 
-.wp-ai-remove-featured-image {
+.wp-ai-admin .wp-ai-toast-message {
+  min-width: 0;
+  flex: 1;
+}
+
+.wp-ai-admin .wp-ai-toast-close {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--wpa-radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.wp-ai-admin .wp-ai-toast-close:hover {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.wp-ai-admin .wp-ai-toast-close:focus-visible {
+  outline: none;
+  box-shadow: var(--wpa-shadow-focus);
+}
+
+.wp-ai-admin .wpa-skip-link {
+  position: fixed;
+  top: 48px;
+  left: 16px;
+  z-index: 1000;
+  padding: 10px 14px;
+  border-radius: var(--wpa-radius-control);
+  background: var(--wpa-primary);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: var(--wpa-shadow-md);
+  transform: translateY(-200%);
+}
+
+.wp-ai-admin .wpa-skip-link:focus {
+  outline: none;
+  box-shadow: var(--wpa-shadow-focus);
+  transform: translateY(0);
+}
+
+.wp-ai-admin .wp-ai-toast.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.wp-ai-admin .wp-ai-toast.is-success {
+  background: var(--wpa-success-bg);
+  color: var(--wpa-success);
+}
+
+.wp-ai-admin .wp-ai-toast.is-error {
+  background: var(--wpa-error-bg);
+  color: var(--wpa-error);
+}
+
+.wp-ai-admin .wp-ai-toast.is-info {
+  background: var(--wpa-info-bg);
+  color: var(--wpa-info);
+}
+
+.wp-ai-admin .wp-ai-remove-featured-image {
   position: absolute !important;
   top: -8px;
   right: -8px;
-  width: 22px;
-  height: 22px;
-  line-height: 20px;
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
   padding: 0 !important;
-  text-align: center;
-  border-radius: 50% !important;
-  background: #d63638 !important;
-  color: #fff !important;
-  border: 1px solid #fff !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--wpa-error) !important;
+  color: #ffffff !important;
+  box-shadow: var(--wpa-shadow-sm);
   cursor: pointer;
+}
+
+/* Legacy log textarea kept hidden as data fallback; structured list is rendered by JS. */
+.wp-ai-admin #wp_ai_log {
   display: none;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-  z-index: 10;
-  font-size: 14px;
-  font-weight: bold;
 }
 
-.wp-ai-featured-image-item:hover .wp-ai-remove-featured-image {
-  display: block;
+/* Structured log rows */
+.wp-ai-admin .wpa-log-row {
+  border-bottom: 1px solid var(--wpa-border-subtle);
 }
 
-#wp_ai_log {
-  font-family: Consolas, Monaco, monospace;
+.wp-ai-admin .wpa-log-row:last-child {
+  border-bottom: 0;
+}
+
+.wp-ai-admin .wpa-log-row > summary {
+  display: grid;
+  grid-template-columns: 150px 90px 72px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  list-style: none;
+  cursor: pointer;
+  transition: background var(--wpa-duration-fast) var(--wpa-ease-standard);
+}
+
+.wp-ai-admin .wpa-log-row > summary::-webkit-details-marker {
+  display: none;
+}
+
+.wp-ai-admin .wpa-log-row > summary:hover {
+  background: var(--wpa-surface-hover);
+}
+
+.wp-ai-admin .wpa-log-row > summary:focus-visible {
+  outline: none;
+  box-shadow: inset var(--wpa-shadow-focus);
+}
+
+.wp-ai-admin .wpa-log-row[data-level="ERROR"] {
+  background: var(--wpa-error-bg);
+}
+
+.wp-ai-admin .wpa-log-row[data-level="ERROR"] > summary:hover {
+  background: #f9e1e3;
+}
+
+.wp-ai-admin .wpa-log-detail {
+  padding: 0 16px 14px;
+}
+
+.wp-ai-admin .wpa-log-detail pre {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--wpa-radius-inner);
+  background: var(--wpa-surface-muted);
+  color: var(--wpa-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wp-ai-admin .wpa-log-chevron {
+  justify-self: end;
+  color: var(--wpa-text-muted);
+  transition: transform var(--wpa-duration-fast) var(--wpa-ease-standard);
+}
+
+.wp-ai-admin .wpa-log-row[open] .wpa-log-chevron {
+  transform: rotate(180deg);
+}
+
+/* Tabulator overrides (scoped to results table only) */
+.wp-ai-admin .wpa-results-table {
+  width: 100%;
+  height: clamp(360px, 58vh, 680px);
+}
+
+.wp-ai-admin .wpa-results-table.tabulator {
+  border: 0;
+  background: transparent;
+  color: var(--wpa-text);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.wp-ai-admin .wpa-results-table .tabulator-header {
+  background: var(--wpa-surface-muted);
+  border-bottom: 1px solid var(--wpa-border-subtle);
+  color: var(--wpa-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wp-ai-admin .wpa-results-table .tabulator-col {
+  background: transparent;
+  border-right: 0;
+}
+
+.wp-ai-admin .wpa-results-table .tabulator-col-content {
+  padding: 10px 12px;
+}
+
+.wp-ai-admin .wpa-results-table .tabulator-row {
+  min-height: 46px;
+  background: var(--wpa-surface);
+  border-bottom: 1px solid var(--wpa-border-subtle);
+}
+
+.wp-ai-admin .wpa-results-table .tabulator-row:hover {
+  background: var(--wpa-surface-hover);
+}
+
+.wp-ai-admin .wpa-results-table .tabulator-row.tabulator-selected {
+  background: var(--wpa-primary-tint);
+}
+
+.wp-ai-admin .wpa-results-table .tabulator-cell {
+  border-right: 0;
+  padding: 10px 12px;
+  line-height: 1.5;
+  vertical-align: middle;
+}
+
+.wp-ai-admin .wpa-results-table .tabulator-placeholder {
+  color: var(--wpa-text-muted);
+  font-size: 14px;
+}
+
+.wp-ai-admin .wpa-cell-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wpa-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.wp-ai-admin .wpa-cell-status-mobile {
+  display: none;
+  margin-top: 4px;
+}
+
+.wp-ai-admin .wpa-cell-status-mobile .wpa-status-badge {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.wp-ai-admin .wpa-cell-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wpa-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.wp-ai-admin .wpa-cell-muted {
+  color: var(--wpa-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wp-ai-admin .wpa-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.wp-ai-admin .wpa-row-action {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--wpa-radius-control);
+  background: transparent;
+  color: var(--wpa-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wp-ai-admin .wpa-row-action:hover {
+  background: var(--wpa-primary-tint);
+}
+
+.wp-ai-admin .wpa-row-action:focus-visible {
+  outline: none;
+  box-shadow: var(--wpa-shadow-focus);
+}
+
+.wp-ai-admin .wpa-row-action.danger {
+  color: var(--wpa-error);
+}
+
+.wp-ai-admin .wpa-row-action.danger:hover {
+  background: var(--wpa-error-bg);
+}
+
+.wp-ai-admin .wpa-results-table .tabulator-cell input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--wpa-primary);
+}
+
+/* Compatibility wrapper for the independently maintained updater page. */
+body.wp-ai-update-compat #wpbody-content .wrap {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 64rem;
+  margin: 24px auto 40px;
+  padding: 0 24px;
+  color: var(--wpa-text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+body.wp-ai-update-compat #wpbody-content .wrap > h1 {
+  margin: 0 0 20px;
+  padding: 0;
+  color: var(--wpa-text);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 32px;
+}
+
+body.wp-ai-update-compat #wpbody-content .wrap .wpu-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 20px;
+  border: 0;
+  border-radius: var(--wpa-radius-surface);
+  background: var(--wpa-surface);
+  box-shadow: var(--wpa-shadow-sm);
+}
+
+body.wp-ai-update-compat #wpbody-content .wrap .wpu-card > div {
+  min-width: 0;
+}
+
+body.wp-ai-update-compat #wpbody-content .wrap .wpu-card .description {
+  margin: 0;
+  color: var(--wpa-text-secondary);
+  font-size: 14px;
+}
+
+body.wp-ai-update-compat #wpbody-content .wrap .wpu-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--wpa-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+body.wp-ai-update-compat #wpbody-content .wrap .wpu-badge-current {
+  background: var(--wpa-info-bg);
+  color: var(--wpa-info);
+}
+
+body.wp-ai-update-compat #wpbody-content .wrap .wpu-badge-ok {
+  background: var(--wpa-success-bg);
+  color: var(--wpa-success);
+}
+
+body.wp-ai-update-compat #wpbody-content .wrap .wpu-badge-new {
+  background: var(--wpa-error-bg);
+  color: var(--wpa-error);
+}
+
+body.wp-ai-update-compat #wpbody-content .wrap .wpu-source {
+  margin: 0 0 16px;
+  padding: 16px;
+  border: 0;
+  border-radius: var(--wpa-radius-inner);
+  background: var(--wpa-surface-muted);
+  color: var(--wpa-text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+body.wp-ai-update-compat #wpbody-content .wrap .wpu-source code {
+  padding: 2px 6px;
+  border-radius: var(--wpa-radius-control);
+  background: var(--wpa-surface);
+}
+
+body.wp-ai-update-compat #wpbody-content .wrap .wpu-source a {
+  color: var(--wpa-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .wp-ai-admin .form-table th {
+    width: 150px;
+    padding-right: 12px;
+  }
+}
+
+@media (max-width: 782px) {
+  .wp-ai-admin .form-table th,
+  .wp-ai-admin .form-table td {
+    display: block;
+    width: auto;
+    padding: 8px 0;
+  }
+
+  .wp-ai-admin .form-table th {
+    padding-top: 16px;
+  }
+
+  .wp-ai-admin .wpa-log-row > summary {
+    grid-template-columns: 1fr 28px;
+    gap: 6px 10px;
+  }
+
+  .wp-ai-admin .wpa-log-row > summary > :nth-child(1),
+  .wp-ai-admin .wpa-log-row > summary > :nth-child(2),
+  .wp-ai-admin .wpa-log-row > summary > :nth-child(3),
+  .wp-ai-admin .wpa-log-row > summary > :nth-child(4) {
+    grid-column: 1;
+  }
+
+  .wp-ai-admin .wpa-log-chevron {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .wp-ai-admin .wpa-results-table {
+    height: 460px;
+  }
+
+  body.wp-ai-update-compat #wpbody-content .wrap {
+    margin: 12px auto 24px;
+    padding: 0 12px;
+  }
+
+  body.wp-ai-update-compat #wpbody-content .wrap .wpu-card {
+    align-items: stretch;
+    padding: 16px;
+  }
+
+  body.wp-ai-update-compat #wpbody-content .wrap .wpu-card > div,
+  body.wp-ai-update-compat #wpbody-content .wrap .wpu-card form {
+    width: 100%;
+  }
+
+  body.wp-ai-update-compat #wpbody-content .wrap .wpu-card form .button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 767px) {
+  .wp-ai-admin .wpa-cell-status-mobile {
+    display: block;
+  }
+
+  .wp-ai-admin .wpa-action-label {
+    display: none;
+  }
+
+  .wp-ai-admin .wpa-row-actions {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+
+  .wp-ai-admin .wpa-row-action {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 4px;
+  }
+
+  .wp-ai-admin .wpa-results-table .tabulator-col-content,
+  .wp-ai-admin .wpa-results-table .tabulator-cell {
+    padding: 8px 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wp-ai-admin .wp-ai-progress-bar,
+  .wp-ai-admin .wp-ai-toast,
+  .wp-ai-admin .wpa-switch-track,
+  .wp-ai-admin .wpa-switch-knob,
+  .wp-ai-admin .wpa-log-chevron,
+  .wp-ai-admin .wpa-log-row > summary,
+  .wp-ai-admin .wpa-chip,
+  .wp-ai-admin .button,
+  .wp-ai-admin .button-secondary,
+  .wp-ai-admin .page-title-action {
+    transition: none !important;
+  }
 }
