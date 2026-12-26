@@ -7,8 +7,8 @@ Description:       使用 DeepSeek 等AI 生成文章、GEO 改写与质量检�
 Version:           3.8.1
 Author:            XuLong
 Author URI:        https://www.xu-long.com
-License:           GPL v2 or later
-License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+License:           The Unlicense
+License URI:       https://unlicense.org/
 Text Domain:       wp-ai-publish
 Domain Path:       /languages
 Requires at least: 6.0

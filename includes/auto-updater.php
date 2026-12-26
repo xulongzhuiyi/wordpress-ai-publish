@@ -116,8 +116,8 @@ Description:       A WordPress Plugin.
 Version:           1.0.0
 Author:            Author Name
 Author URI:        https://example.com/
-License:           GPL v2 or later
-License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+License:           The Unlicense
+License URI:       https://unlicense.org/
 Text Domain:       my-plugin
 Domain Path:       /languages
 Requires at least: 6.0
@@ -166,8 +166,8 @@ Requires PHP: 8.0
 Update URI: https://update.xu-long.com/themes/my-theme.json
 Text Domain: my-theme
 Domain Path: /languages
-License: GPL v2 or later
-License URI: https://www.gnu.org/licenses/gpl-2.0.html
+License: The Unlicense
+License URI: https://unlicense.org/
 Last Updated:      2026-07-01           ← 可选
 Changelog:         v1.0.0\n- 初始版本   ← 可选
 Detail Description: <p>主题介绍</p>\n<h3>功能特性</h3>  ← 可选
