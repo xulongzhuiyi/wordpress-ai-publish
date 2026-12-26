@@ -17,7 +17,7 @@
  *   #tab-content   → 内容配置（目标语言, 批次大小, 自动标签, 输出方式）
  *   #tab-siteinfo  → 网站信息（site_intro, content_purpose, site_context）
  *   #tab-categories→ 分类配置（分类表格, 权重, 关键词）
- *   #tab-prompt    → Prompt 模板（title_requirements, summary_requirements）
+ *   #tab-prompt    → 指令模板（title_requirements, summary_requirements）
  *   #tab-publish   → 自动发布设置（daily_post_times, featured_image_ids, article_max_tokens）
  *   #tab-generate  → 生成控制（generation_count, 进度条, 结果表格）
  *   #tab-log       → 运行日志（textarea）
@@ -42,6 +42,7 @@ if (!defined('ABSPATH')) {
 add_action('admin_menu', 'wp_ai_publish_admin_menu');
 add_action('admin_init', 'wp_ai_publish_register_settings');
 add_action('admin_enqueue_scripts', 'wp_ai_publish_admin_scripts');
+add_action('enqueue_block_editor_assets', 'wp_ai_publish_geo_sidebar_assets');
 add_action('wp_ajax_wp_ai_delete_prompt_template', 'wp_ai_delete_prompt_template_callback');
 
 /**
@@ -90,8 +91,8 @@ function wp_ai_publish_admin_menu(): void
 
   add_submenu_page(
     'wp-ai-publish',
-    __('Prompt 模板', 'wp-ai-publish'),
-    __('Prompt 模板', 'wp-ai-publish'),
+    __('指令模板', 'wp-ai-publish'),
+    __('指令模板', 'wp-ai-publish'),
     'manage_options',
     'wp-ai-publish-prompt',
     'wp_ai_publish_prompt_page'
@@ -186,6 +187,65 @@ function wp_ai_publish_admin_scripts(string $hook): void
 
   if (WP_AI_DEBUG) {
     wp_ai_publish_log('[DEBUG][admin-menu] 脚本已入队，分类数=' . count($cat_list));
+  }
+}
+
+/**
+ * 在 Gutenberg 编辑器中入队 GEO 侧边栏脚本和样式。
+ *
+ * @return void
+ */
+function wp_ai_publish_geo_sidebar_assets(): void
+{
+  // 仅限文章编辑页面
+  $screen = get_current_screen();
+  if (!$screen || $screen->base !== 'post') {
+    return;
+  }
+
+  $plugin_url = plugin_dir_url(dirname(__FILE__));
+
+  // 侧边栏样式
+  wp_enqueue_style(
+    'wp-ai-geo-sidebar-css',
+    $plugin_url . 'assets/geo-sidebar.css',
+    [],
+    filemtime(plugin_dir_path(dirname(__FILE__)) . 'assets/geo-sidebar.css')
+  );
+
+  // 侧边栏 JS（依赖 Gutenberg 组件）
+  wp_enqueue_script(
+    'wp-ai-geo-sidebar-js',
+    $plugin_url . 'assets/geo-sidebar.js',
+    [
+      'wp-plugins',
+      'wp-edit-post',
+      'wp-element',
+      'wp-data',
+      'wp-components',
+      'wp-i18n',
+      'jquery',
+    ],
+    filemtime(plugin_dir_path(dirname(__FILE__)) . 'assets/geo-sidebar.js'),
+    true
+  );
+
+  // 传递 AJAX 参数给侧边栏（含语言列表）
+  $lang_list = [];
+  if (function_exists('wp_ai_publish_get_languages')) {
+    foreach (wp_ai_publish_get_languages() as $code => $name) {
+      $lang_list[] = ['value' => $name, 'label' => $name];
+    }
+  }
+  wp_localize_script('wp-ai-geo-sidebar-js', 'wp_ai', [
+    'ajax_url'      => admin_url('admin-ajax.php'),
+    'nonce'         => wp_create_nonce('wp_ai_nonce'),
+    'site_language' => function_exists('wp_ai_publish_get_site_language') ? wp_ai_publish_get_site_language() : '中文(简体)',
+    'languages'     => $lang_list,
+  ]);
+
+  if (WP_AI_DEBUG) {
+    wp_ai_publish_log('[DEBUG][geo-sidebar] Gutenberg 侧边栏脚本已入队');
   }
 }
 
@@ -543,6 +603,7 @@ function wp_ai_publish_render_task_form(array $tasks, string $task_id, string $m
         ],
         'ai_settings' => [
           'generation_count'   => 10,
+          'language'           => function_exists('wp_ai_publish_get_site_language') ? wp_ai_publish_get_site_language() : '中文(简体)',
         ]
       ];
     }
@@ -802,6 +863,20 @@ function wp_ai_publish_render_task_form(array $tasks, string $task_id, string $m
             </td>
           </tr>
           <tr>
+            <th><label for="task_language"><?php esc_html_e('目标语言', 'wp-ai-publish'); ?></label></th>
+            <td>
+              <select name="wp_ai_publish_config[tasks][<?php echo esc_attr($current_id); ?>][ai_settings][language]" id="task_language">
+                <?php
+                $current_lang = $task['ai_settings']['language'] ?? wp_ai_publish_get_site_language();
+                foreach (wp_ai_publish_get_languages() as $code => $name):
+                ?>
+                  <option value="<?php echo esc_attr($name); ?>" <?php selected($current_lang, $name); ?>><?php echo esc_html($name); ?></option>
+                <?php endforeach; ?>
+              </select>
+              <p class="description"><?php esc_html_e('AI 生成文章时使用的目标语言。', 'wp-ai-publish'); ?></p>
+            </td>
+          </tr>
+          <tr>
             <th><label for="article_max_tokens"><?php esc_html_e('文章最大 Tokens', 'wp-ai-publish'); ?></label></th>
             <td><input type="number" name="wp_ai_publish_config[tasks][<?php echo esc_attr($current_id); ?>][publish_settings][article_max_tokens]" value="<?php echo esc_attr($task['publish_settings']['article_max_tokens'] ?? 2500); ?>" class="small-text"></td>
           </tr>
@@ -955,16 +1030,6 @@ function wp_ai_publish_api_page(): void
 
       <table class="form-table">
         <tr>
-          <th><label for="enable_log"><?php esc_html_e('运行日志', 'wp-ai-publish'); ?></label></th>
-          <td>
-            <label>
-              <input type="checkbox" name="wp_ai_publish_config[basic][enable_log]" id="enable_log"
-                value="1" <?php checked(!empty($config['basic']['enable_log'])); ?> />
-              <?php esc_html_e('开启详细运行日志（排查问题时开启，生产环境建议关闭）', 'wp-ai-publish'); ?>
-            </label>
-          </td>
-        </tr>
-        <tr>
           <th><label for="api_key"><?php esc_html_e('API Key', 'wp-ai-publish'); ?></label></th>
           <td><input type="password" name="wp_ai_publish_config[api][api_key]" id="api_key"
               value="<?php echo esc_attr($config['api']['api_key']); ?>" class="regular-text" /></td>
@@ -995,17 +1060,116 @@ function wp_ai_publish_log_page(): void
   if (!current_user_can('manage_options')) {
     return;
   }
+
+  // 从 URL 获取过滤状态（默认全部显示）
+  $config = wp_ai_merge_config_with_defaults(get_option('wp_ai_publish_config', []));
+  // phpcs:disable WordPress.Security.NonceVerification.Recommended
+  $filters = [
+    'show_geo'    => isset($_GET['show_geo'])    ? (int) $_GET['show_geo'] : 1,
+    'show_cron'   => isset($_GET['show_cron'])   ? (int) $_GET['show_cron'] : 1,
+    'show_config' => isset($_GET['show_config']) ? (int) $_GET['show_config'] : 1,
+    'show_admin'  => isset($_GET['show_admin'])  ? (int) $_GET['show_admin'] : 1,
+    'show_core'   => isset($_GET['show_core'])   ? (int) $_GET['show_core'] : 1,
+    'show_other'  => isset($_GET['show_other'])  ? (int) $_GET['show_other'] : 1,
+  ];
+  // phpcs:enable
+
+  // 服务端预过滤（初始显示直接用过滤后的内容，不依赖 JS）
+  $all_logs = get_option('wp_ai_publish_log', []);
+  $filtered_logs = wp_ai_publish_filter_logs($all_logs, $filters);
+  $filtered_logs = array_reverse($filtered_logs);
+  $initial_content = implode("\n", $filtered_logs);
+
+  $base_url = admin_url('admin.php?page=wp-ai-publish-log');
+  $total_logs = count($all_logs);
 ?>
   <div class="wrap wp-ai-log-page">
     <h1>
       <?php esc_html_e('WordPress AI - 运行日志', 'wp-ai-publish'); ?>
       <button type="button" id="wp_ai_clear_log" class="button button-secondary" style="margin-left: 10px;"><?php esc_html_e('清除日志', 'wp-ai-publish'); ?></button>
     </h1>
-    <p class="description"><?php esc_html_e('实时显示最近的系统运行记录。请确保已在 API 配置中开启了日志开关。', 'wp-ai-publish'); ?></p>
-    <textarea id="wp_ai_log" rows="30" cols="80" readonly style="width:100%; font-family: monospace; white-space: pre;"></textarea>
+    <p class="description"><?php esc_html_e('实时显示最近的系统运行记录。点击过滤按钮页面刷新后生效，[ERROR] 始终显示。', 'wp-ai-publish'); ?></p>
+
+    <div class="wp-ai-log-filters" style="background:#fff; padding:10px 15px; border:1px solid #ccd0d4; border-radius:4px; margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+      <span style="font-weight:600; font-size:13px; margin-right:4px;"><?php esc_html_e('过滤：', 'wp-ai-publish'); ?></span>
+      <?php
+      $filter_items = [
+        'show_geo'    => __('GEO', 'wp-ai-publish'),
+        'show_core'   => __('核心', 'wp-ai-publish'),
+        'show_cron'   => __('定时', 'wp-ai-publish'),
+        'show_config' => __('配置', 'wp-ai-publish'),
+        'show_admin'  => __('界面', 'wp-ai-publish'),
+        'show_other'  => __('其他', 'wp-ai-publish'),
+      ];
+      foreach ($filter_items as $key => $label):
+        $checked = !empty($filters[$key]);
+        $url = add_query_arg(array_merge($filters, [$key => $checked ? '0' : '1']), $base_url);
+      ?>
+        <a href="<?php echo esc_url($url); ?>"
+          class="button button-small <?php echo $checked ? 'button-primary' : ''; ?>"
+          style="<?php echo $checked ? '' : 'opacity:0.6;'; ?>">
+          <?php echo $checked ? '✓ ' : '○ '; ?>
+          <?php echo esc_html($label); ?>
+        </a>
+      <?php endforeach; ?>
+      <span style="font-size:11px; color:#999; margin-left:4px;">
+        <?php printf(esc_html__('共 %d 条（显示 %d 条）', 'wp-ai-publish'), $total_logs, count($filtered_logs)); ?>
+      </span>
+    </div>
+
+    <div style="background:#fff; padding:8px 15px; border:1px solid #ccd0d4; border-top:0; border-radius:0 0 4px 4px; margin-top:-1px; margin-bottom:12px; display:flex; align-items:center; gap:12px;">
+      <label>
+        <input type="checkbox" name="enable_log" id="enable_log"
+          value="1" <?php checked(!empty($config['basic']['enable_log'])); ?>
+          onchange="var c=this; jQuery.post(ajaxurl, {action:'wp_ai_toggle_log', _ajax_nonce: wp_ai.nonce, enabled: c.checked?1:0}).fail(function(){c.checked=!c.checked;});" />
+        <?php esc_html_e('开启详细运行日志（排查问题时开启，生产环境建议关闭）', 'wp-ai-publish'); ?>
+      </label>
+    </div>
+
+    <textarea id="wp_ai_log" rows="30" cols="80" readonly style="width:100%; font-family: monospace; white-space: pre;"><?php echo esc_textarea($initial_content); ?></textarea>
   </div>
 <?php
 }
+
+/**
+ * 根据过滤器过滤日志条目。
+ *
+ * @param  array $logs    日志条目
+ * @param  array $filters 过滤选项
+ * @return array
+ */
+function wp_ai_publish_filter_logs(array $logs, array $filters): array
+{
+  $show_geo    = !empty($filters['show_geo']);
+  $show_core   = !empty($filters['show_core']);
+  $show_cron   = !empty($filters['show_cron']);
+  $show_config = !empty($filters['show_config']);
+  $show_admin  = !empty($filters['show_admin']);
+  $show_other  = !empty($filters['show_other']);
+
+  if (!$show_geo && !$show_core && !$show_cron && !$show_config && !$show_admin && !$show_other) {
+    return $logs;
+  }
+
+  $filtered = [];
+  foreach ($logs as $entry) {
+    if (strpos($entry, '[ERROR]') !== false) { $filtered[] = $entry; continue; }
+    if ($show_geo    && (strpos($entry, '[geo]') !== false || strpos($entry, '[geo-ajax]') !== false || strpos($entry, '[geo-sidebar]') !== false)) { $filtered[] = $entry; continue; }
+    if ($show_core   && strpos($entry, '[core]') !== false)   { $filtered[] = $entry; continue; }
+    if ($show_cron   && strpos($entry, '[CRON]') !== false)   { $filtered[] = $entry; continue; }
+    if ($show_config && strpos($entry, '[config]') !== false) { $filtered[] = $entry; continue; }
+    if ($show_admin  && strpos($entry, '[admin-menu]') !== false) { $filtered[] = $entry; continue; }
+    if ($show_other) {
+      $known = strpos($entry, '[geo]') !== false || strpos($entry, '[geo-ajax]') !== false || strpos($entry, '[geo-sidebar]') !== false
+            || strpos($entry, '[core]') !== false || strpos($entry, '[CRON]') !== false
+            || strpos($entry, '[config]') !== false || strpos($entry, '[admin-menu]') !== false;
+      if (!$known) { $filtered[] = $entry; }
+    }
+  }
+  return $filtered;
+}
+
+/**
 
 /**
  * 渲染 Prompt 指令模板管理页面（支持多模板 CRUD）。
@@ -1045,6 +1209,10 @@ function wp_ai_publish_prompt_page(): void
         'site_context'         => '',
         'title_requirements'   => '',
         'summary_requirements' => '',
+        'geo_company_info'      => '',
+        'geo_writing_rules'     => defined('WP_AI_GEO_DEFAULT_RULES') ? WP_AI_GEO_DEFAULT_RULES : '',
+        'geo_extra_default'     => "禁止自行编造任何数据、客户、案例、认证、专利。\n所有企业相关内容必须真实存在，如企业没有提供某项信息则跳过。\n禁止夸大宣传和使用无法验证的数据。",
+        'geo_inspection_rules'  => defined('WP_AI_GEO_DEFAULT_INSPECTION_RULES') ? WP_AI_GEO_DEFAULT_INSPECTION_RULES : '',
       ];
     }
   }
@@ -1062,8 +1230,21 @@ function wp_ai_publish_prompt_page(): void
     'site_context'         => (!empty($default_tpl['site_context']) ? $default_tpl['site_context'] : ($legacy_si['site_context'] ?? '')),
     'title_requirements'   => (!empty($default_tpl['title_requirements']) ? $default_tpl['title_requirements'] : ($legacy_pt['title_requirements'] ?? '')),
     'summary_requirements' => (!empty($default_tpl['summary_requirements']) ? $default_tpl['summary_requirements'] : ($legacy_pt['summary_requirements'] ?? '')),
+    // ↓↓↓ GEO 字段 ↓↓↓
+    'geo_company_info'     => $default_tpl['geo_company_info'] ?? '',
+    'geo_writing_rules'    => $default_tpl['geo_writing_rules'] ?? (defined('WP_AI_GEO_DEFAULT_RULES') ? WP_AI_GEO_DEFAULT_RULES : ''),
+    'geo_extra_default'    => $default_tpl['geo_extra_default'] ?? "禁止自行编造任何数据、客户、案例、认证、专利。\n所有企业相关内容必须真实存在，如企业没有提供某项信息则跳过。\n禁止夸大宣传和使用无法验证的数据。",
+    'geo_inspection_rules' => $default_tpl['geo_inspection_rules'] ?? (defined('WP_AI_GEO_DEFAULT_INSPECTION_RULES') ? WP_AI_GEO_DEFAULT_INSPECTION_RULES : ''),
   ];
   wp_add_inline_script('wp-ai-publish-js', 'var wp_ai_tpl_defaults = ' . wp_json_encode($tpl_defaults) . ';', 'before');
+
+  // 传递默认 GEO 规则到前端（用于恢复默认按钮）
+  $geo_default_rules        = defined('WP_AI_GEO_DEFAULT_RULES') ? WP_AI_GEO_DEFAULT_RULES : '';
+  $geo_default_inspection   = defined('WP_AI_GEO_DEFAULT_INSPECTION_RULES') ? WP_AI_GEO_DEFAULT_INSPECTION_RULES : '';
+  wp_add_inline_script('wp-ai-publish-js', 'var wp_ai_geo_defaults = {'
+    . ' rules: ' . wp_json_encode($geo_default_rules) . ','
+    . ' inspection: ' . wp_json_encode($geo_default_inspection)
+    . ' };', 'before');
 ?>
   <div class="wrap">
     <h1 style="display:flex; align-items:center; gap:12px;">
@@ -1228,6 +1409,64 @@ function wp_ai_publish_prompt_page(): void
           </tr>
         </table>
 
+        <!-- ===== GEO 改写设置（折叠） ===== -->
+        <h2 style="margin-top:30px; cursor:pointer; border-bottom:1px solid #eee; padding-bottom:10px; display:flex; align-items:center; gap:8px;"
+          onclick="jQuery(this).next('.geo-settings-wrap').slideToggle();">
+          <span class="dashicons dashicons-edit" style="font-size:18px; width:18px; height:18px;"></span>
+          <?php esc_html_e('GEO 文章改写设置', 'wp-ai-publish'); ?>
+          <small style="font-weight:normal; color:#888; font-size:12px;"><?php esc_html_e('（点击展开/折叠）', 'wp-ai-publish'); ?></small>
+        </h2>
+        <div class="geo-settings-wrap" style="display:none;">
+          <div class="wp-ai-description-box" style="background:#f0f6fb; padding:10px; margin-bottom:10px; font-size:13px;">
+            <?php esc_html_e('以下字段影响「GEO 优化」侧边栏的改写效果。如果留空则使用默认规则。你可以为不同模板编写不同的 GEO 规则，在编辑文章时按类型选择对应的模板。', 'wp-ai-publish'); ?>
+          </div>
+          <table class="form-table">
+            <tr>
+              <th><label for="tpl_geo_company_info"><?php esc_html_e('企业信息', 'wp-ai-publish'); ?></label></th>
+              <td>
+                <textarea name="wp_ai_publish_config[prompt_templates][<?php echo esc_attr($current_tpl_id); ?>][geo_company_info]"
+                  id="tpl_geo_company_info" rows="6" cols="60" style="font-family:monospace;"><?php echo esc_textarea($tpl['geo_company_info'] ?? ''); ?></textarea>
+                <p class="description"><?php esc_html_e('AI 改写时以此为背景进行专业优化。示例格式：', 'wp-ai-publish'); ?><br>
+                  <code>企业名称：XX有限公司<br>品牌名称：XX品牌<br>官方网站：https://www.example.com/<br>行业领域：XX行业<br>主营产品：XX产品</code></p>
+              </td>
+            </tr>
+            <tr>
+              <th><label for="tpl_geo_writing_rules"><?php esc_html_e('GEO 写作规则', 'wp-ai-publish'); ?></label></th>
+              <td>
+                <textarea name="wp_ai_publish_config[prompt_templates][<?php echo esc_attr($current_tpl_id); ?>][geo_writing_rules]"
+                  id="tpl_geo_writing_rules" rows="15" cols="60" style="font-family:monospace; font-size:12px;"><?php echo esc_textarea($tpl['geo_writing_rules'] ?? ''); ?></textarea>
+                <p class="description"><?php esc_html_e('包含角色定位、写作规则、参考文章结构、输出要求和自检清单。留空则使用内置默认规则。', 'wp-ai-publish'); ?></p>
+                <p>
+                  <button type="button" class="button button-secondary" id="wp_ai_geo_reset_rules" data-tpl-id="<?php echo esc_attr($current_tpl_id); ?>">
+                    <?php esc_html_e('恢复默认写作规则', 'wp-ai-publish'); ?>
+                  </button>
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <th><label for="tpl_geo_extra_default"><?php esc_html_e('默认补充要求（可选）', 'wp-ai-publish'); ?></label></th>
+              <td>
+                <textarea name="wp_ai_publish_config[prompt_templates][<?php echo esc_attr($current_tpl_id); ?>][geo_extra_default]"
+                  id="tpl_geo_extra_default" rows="5" cols="60"><?php echo esc_textarea($tpl['geo_extra_default'] ?? ''); ?></textarea>
+                <p class="description"><?php esc_html_e('每次改写的默认限制条件（如禁止编造、禁止夸大等）。用户在 Gutenberg 侧边栏可继续补充额外要求。留空则不添加额外限制。', 'wp-ai-publish'); ?></p>
+              </td>
+            </tr>
+            <tr>
+              <th><label for="tpl_geo_inspection_rules"><?php esc_html_e('GEO 检测评分规则', 'wp-ai-publish'); ?></label></th>
+              <td>
+                <textarea name="wp_ai_publish_config[prompt_templates][<?php echo esc_attr($current_tpl_id); ?>][geo_inspection_rules]"
+                  id="tpl_geo_inspection_rules" rows="12" cols="60" style="font-family:monospace; font-size:12px;"><?php echo esc_textarea($tpl['geo_inspection_rules'] ?? ''); ?></textarea>
+                <p class="description"><?php esc_html_e('AI 对文章进行 GEO 质量检测评分时使用的标准。包含评分维度、权重、扣分项和输出格式要求。留空则使用内置默认规则。', 'wp-ai-publish'); ?></p>
+                <p>
+                  <button type="button" class="button button-secondary" id="wp_ai_geo_reset_inspection">
+                    <?php esc_html_e('恢复默认检测规则', 'wp-ai-publish'); ?>
+                  </button>
+                </p>
+              </td>
+            </tr>
+          </table>
+        </div>
+
         <?php submit_button($mode === 'new' ? __('创建模板', 'wp-ai-publish') : __('保存更改', 'wp-ai-publish')); ?>
       </form>
 
@@ -1252,6 +1491,18 @@ function wp_ai_publish_prompt_page(): void
             alert('<?php echo esc_js(__('删除失败', 'wp-ai-publish')); ?>');
           }
         });
+      });
+
+      // GEO: 恢复默认写作规则
+      $('#wp_ai_geo_reset_rules').on('click', function() {
+        if (!window.confirm('<?php echo esc_js(__('确定要恢复默认写作规则吗？当前修改将丢失。', 'wp-ai-publish')); ?>')) return;
+        $('#tpl_geo_writing_rules').val(wp_ai_geo_defaults?.rules || '');
+      });
+
+      // GEO: 恢复默认检测规则
+      $('#wp_ai_geo_reset_inspection').on('click', function() {
+        if (!window.confirm('<?php echo esc_js(__('确定要恢复默认检测规则吗？当前修改将丢失。', 'wp-ai-publish')); ?>')) return;
+        $('#tpl_geo_inspection_rules').val(wp_ai_geo_defaults?.inspection || '');
       });
     });
   </script>

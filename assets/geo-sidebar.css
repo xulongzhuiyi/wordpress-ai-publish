@@ -1,0 +1,56 @@
+/* GEO 优化侧边栏样式 */
+
+/* 状态面板 */
+.geo-status-panel .components-panel__body-title {
+  margin-bottom: 4px;
+}
+
+/* 优化按钮 */
+.wp-ai-geo-optimize-btn {
+  transition: opacity 0.2s ease;
+}
+.wp-ai-geo-optimize-btn:disabled {
+  opacity: 0.7;
+}
+
+/* 下拉选择器 */
+.edit-post-sidebar .wp-ai-geo-template-select .components-select-control__input {
+  max-width: 100%;
+}
+
+/* 文本域 */
+.edit-post-sidebar textarea.components-textarea-control__input {
+  font-size: 13px;
+}
+
+/* 检测结果：评分进度条动画 */
+@keyframes scoreFill {
+  from { width: 0; }
+}
+.edit-post-sidebar .geo-score-bar div[style*="background"] {
+  animation: scoreFill 0.8s ease-out;
+}
+
+/* 检测结果：各维度样式 */
+.edit-post-sidebar .geo-dimension-item {
+  padding: 8px;
+  border-radius: 4px;
+  background: #f6f7f7;
+  margin-bottom: 6px;
+}
+.edit-post-sidebar .geo-dimension-item:hover {
+  background: #f0f0f1;
+}
+
+/* 等级徽章发光效果 */
+.edit-post-sidebar .geo-grade-badge {
+  box-shadow: 0 0 8px rgba(70, 180, 80, 0.3);
+}
+
+/* 列表项舒适间距 */
+.edit-post-sidebar .geo-list-item {
+  transition: background 0.15s ease;
+}
+.edit-post-sidebar .geo-list-item:hover {
+  filter: brightness(0.97);
+}

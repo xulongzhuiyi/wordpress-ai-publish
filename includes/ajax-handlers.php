@@ -58,6 +58,7 @@ add_action('wp_ajax_wp_ai_bulk_delete_entries',  'wp_ai_bulk_delete_entries_call
 add_action('wp_ajax_wp_ai_publish_entries',      'wp_ai_publish_entries_callback');
 add_action('wp_ajax_wp_ai_get_entries',          'wp_ai_get_entries_callback');
 add_action('wp_ajax_wp_ai_get_log',              'wp_ai_get_log_callback');
+add_action('wp_ajax_wp_ai_toggle_log',            'wp_ai_toggle_log_callback');
 add_action('wp_ajax_wp_ai_clear_log',             'wp_ai_clear_log_callback');
 add_action('wp_ajax_wp_ai_get_generate_status',  'wp_ai_get_generate_status_callback');
 add_action('wp_ajax_wp_ai_stop_generate',         'wp_ai_stop_generate_callback');
@@ -86,7 +87,7 @@ function wp_ai_require_manage_options_ajax(): void
 // ---------------------------------------------------------------------------
 
 /**
- * 删除一个 Prompt 模板。
+ * 删除一个 指令模板。
  *
  * @return void
  */
@@ -193,8 +194,19 @@ function wp_ai_get_log_callback(): void
 {
   check_ajax_referer('wp_ai_nonce');
   wp_ai_require_manage_options_ajax();
+
   $logs = get_option('wp_ai_publish_log', []);
-  $logs = array_reverse($logs); // 反转：最新日志显示在最上方
+
+  // 使用与页面渲染相同的过滤函数
+  $filters = isset($_POST['filters']) && is_array($_POST['filters'])
+    ? $_POST['filters']
+    : [];
+
+  if (!empty($filters) && function_exists('wp_ai_publish_filter_logs')) {
+    $logs = wp_ai_publish_filter_logs($logs, $filters);
+  }
+
+  $logs = array_reverse($logs);
   wp_send_json_success($logs);
 }
 
@@ -208,6 +220,21 @@ function wp_ai_clear_log_callback(): void
   check_ajax_referer('wp_ai_nonce');
   wp_ai_require_manage_options_ajax();
   update_option('wp_ai_publish_log', [], false);
+  wp_send_json_success();
+}
+
+/**
+ * 切换运行日志开关（AJAX）。
+ */
+function wp_ai_toggle_log_callback(): void
+{
+  check_ajax_referer('wp_ai_nonce');
+  wp_ai_require_manage_options_ajax();
+  $config = get_option('wp_ai_publish_config', []);
+  if (!is_array($config)) $config = [];
+  if (!isset($config['basic']) || !is_array($config['basic'])) $config['basic'] = [];
+  $config['basic']['enable_log'] = !empty($_POST['enabled']);
+  update_option('wp_ai_publish_config', $config);
   wp_send_json_success();
 }
 

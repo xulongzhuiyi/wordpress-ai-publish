@@ -1,15 +1,25 @@
 <?php
 
-/**
- * Plugin Name:       WordPress AI Publish
- * Plugin URI:        https://www.xu-long.com/
- * Description:       使用 DeepSeek 等AI 生成文章标题、摘要、正文并自动发布的 AI 工具。
- * Version:           3.2.3
- * Author:            徐龙
- * Author URI:        https://www.xu-long.com/
- * License:           GPL v2 or later
- * Text Domain:       wp-ai-publish
- */
+/*
+Plugin Name:       WordPress AI Publish
+Plugin URI:        https://www.xu-long.com/
+Description:       使用 DeepSeek 等AI 生成文章、GEO 改写与质量检测、多指令模板，并自动发布的 AI 工具。
+Version:           3.8.1
+Author:            XuLong
+Author URI:        https://www.xu-long.com
+License:           GPL v2 or later
+License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+Text Domain:       wp-ai-publish
+Domain Path:       /languages
+Requires at least: 6.0
+Tested up to:      6.7
+Requires PHP:      7.4
+Update URI:        https://update.xu-long.com/plugins/wordpress-ai-publish.json
+Last Updated:      2026-07-16
+Changelog:         优化：GEO Prompt 规则升级，消除硬性要求与编造风险
+Detail Description: <h3>功能特性</h3>\n<ul>\n<li>使用 DeepSeek 等AI 生成文章标题、摘要、正文并自动发布。</li>\n<li>GEO 文章改写 — Gutenberg 中对草稿进行 AI 优化重写，支持多指令模板。</li>\n<li>GEO 文章质量检测 — AI 多维度评分（内容、结构、数据、SEO、AI可引用性），带改进建议。</li>\n<li>多指令模板 — 可为不同文章类型配置独立的写作规则、企业信息与检测标准。</li>\n<li>JSON 结构化输出 — AI 返回标题+标签+正文，自动更新 WordPress 对应字段。</li>\n<li>日志过滤 — 按模块类型（GEO/核心/定时/配置/界面）过滤运行日志。</li>\n</ul>
+Version History:   <h4>v3.8.1-2026-07-16</h4>\n<ul>\n<li>优化：GEO 写作规则升级，消除「必须包含」「越多越好」等硬性要求，降低 AI 编造风险</li>\n<li>优化：文章结构从「严格按此顺序」改为「参考顺序，可根据类型灵活调整」</li>\n<li>优化：内容要求增加禁止大篇幅背景铺垫、禁止重复解释同一观点</li>\n<li>优化：企业信息植入增加无型号时的兜底写法（与工程经验/工艺建议绑定）</li>\n<li>优化：升级防编造规则，语气从「避免」升级为「禁止」</li>\n<li>优化：图片引用增加图文关联要求，不得孤立插入图片</li>\n<li>优化：指令模板示例中去除具体公司名，保持通用性</li>\n<li>修复：写作规则与补充要求分离为独立文本框，便于分别管理</li>\n</ul>\n<h4>v3.8.0-2026-07-15</h4>\n<ul>\n<li>新增：GEO 文章改写功能（Gutenberg 侧边栏），支持多指令模板、企业信息配置</li>\n<li>新增：GEO 文章质量检测评分功能，多维度 AI 评分与改进建议</li>\n<li>新增：目标语言控制，支持 23 种语言的内容生成与改写</li>\n<li>新增：日志过滤功能，按模块类型（GEO/核心/定时/配置/界面）过滤运行日志</li>\n<li>优化：指令模板增加 GEO 写作规则、检测评分规则字段</li>\n<li>优化：日志开关移至运行日志页面，AJAX 即时切换</li>\n<li>修复：改写结果 JSON 结构化输出（标题+标签+正文），自动更新 WordPress 字段</li>\n</ul>
+*/
 
 /**
  * ============================================================
@@ -42,24 +52,48 @@ if (!defined('ABSPATH')) {
 }
 
 // ---------------------------------------------------------------------------
+// 插件常量定义
+// ---------------------------------------------------------------------------
+
+define('WP_AI_PUBLISH_FILE', __FILE__);
+
+// ---------------------------------------------------------------------------
 // 模块加载（严格按依赖顺序）
 // ---------------------------------------------------------------------------
 
-$wp_ai_includes = plugin_dir_path(__FILE__) . 'includes/';
+$wp_ai_includes = plugin_dir_path(WP_AI_PUBLISH_FILE) . 'includes/';
 
 require_once $wp_ai_includes . 'config.php';               // [1] 配置管理 + WP_AI_DEBUG
 require_once $wp_ai_includes . 'task-status.php';           // [2] 任务状态与日志
 require_once $wp_ai_includes . 'db-entries.php';            // [3] 数据库 CRUD
 require_once $wp_ai_includes . 'class-ai-publisher-core.php'; // [4] AI 核心引擎
 require_once $wp_ai_includes . 'ajax-handlers.php';          // [5] AJAX 处理
-require_once $wp_ai_includes . 'admin-menu.php';             // [6] 后台界面
+require_once $wp_ai_includes . 'class-geo-rewrite.php';      // [6] GEO 文章改写引擎
+require_once $wp_ai_includes . 'geo-ajax-handlers.php';      // [7] GEO 改写 AJAX 路由
+require_once $wp_ai_includes . 'admin-menu.php';             // [8] 后台界面
+
+// ---------------------------------------------------------------------------
+// 在线升级模块（includes/auto-updater.php 为通用升级组件，独立维护，不修改）
+// ---------------------------------------------------------------------------
+
+if (!class_exists('Zhuiyi_Auto_Updater')) {
+    require_once $wp_ai_includes . 'auto-updater.php';
+}
+
+if (class_exists('Zhuiyi_Auto_Updater')) {
+    new Zhuiyi_Auto_Updater([
+        'plugin_file'       => WP_AI_PUBLISH_FILE,
+        'menu_parent'       => 'wp-ai-publish',
+        'menu_title'        => '检查更新',
+    ]);
+}
 
 // ---------------------------------------------------------------------------
 // 激活 / 停用钩子
 // ---------------------------------------------------------------------------
 
-register_activation_hook(__FILE__, 'wp_ai_publish_activate');
-register_deactivation_hook(__FILE__, 'wp_ai_publish_deactivate');
+register_activation_hook(WP_AI_PUBLISH_FILE, 'wp_ai_publish_activate');
+register_deactivation_hook(WP_AI_PUBLISH_FILE, 'wp_ai_publish_deactivate');
 
 // 定时任务钩子
 add_action('wp_ai_cron_hook', 'wp_ai_publish_cron_handler');

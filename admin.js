@@ -238,7 +238,15 @@ jQuery(function ($) {
   }
 
   function refreshLog() {
-    ajax('wp_ai_get_log', {}, function (logs) {
+    // 从 URL 读取过滤参数
+    var filters = {};
+    var params = new URLSearchParams(window.location.search);
+    ['show_geo','show_cron','show_config','show_admin','show_core','show_other'].forEach(function(k) {
+      var v = params.get(k);
+      if (v !== null) filters[k] = parseInt(v, 10) ? 1 : 0;
+    });
+    var data = Object.keys(filters).length ? { filters: filters } : {};
+    ajax('wp_ai_get_log', data, function (logs) {
       $('#wp_ai_log').val((logs || []).join('\n'));
     });
   }
@@ -724,12 +732,18 @@ jQuery(function ($) {
     if (typeof wp_ai_tpl_defaults === 'undefined') return;
     $('#wp_ai_import_tpl_defaults').on('click', function () {
       var d = wp_ai_tpl_defaults;
+      // 基本字段
       $('#tpl_name').val(d.name || '');
       $('#tpl_site_intro').val(d.site_intro || '');
       $('#tpl_content_purpose').val(d.content_purpose || '');
       $('#tpl_site_context').val(d.site_context || '');
       $('#tpl_title_req').val(d.title_requirements || '');
       $('#tpl_summary_req').val(d.summary_requirements || '');
+      // GEO 字段
+      if (d.geo_company_info)     $('#tpl_geo_company_info').val(d.geo_company_info);
+      if (d.geo_writing_rules)    $('#tpl_geo_writing_rules').val(d.geo_writing_rules);
+      if (d.geo_extra_default)    $('#tpl_geo_extra_default').val(d.geo_extra_default);
+      if (d.geo_inspection_rules) $('#tpl_geo_inspection_rules').val(d.geo_inspection_rules);
     });
   }
 
