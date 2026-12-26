@@ -4,32 +4,43 @@
 
 ## 已完成
 
-- WordPress AI Publish 插件版本 `3.8.1⟧ 已与 GitHub `main⟧ 分支同步。
-- 项目仓库已设为公开仓库，许可证切换为 The Unlicense，并添加根目录 `LICENSE⟧。
-- 已移除空的嵌套仓库目录，Git 根目录位于 `/Users/xulong/Work/Website/plugins/wordpress-ai-publish⟧。
-- 已按 Developer-Resources 项目开发规范建立项目文档入口：`README.md⟧、`AGENTS.md⟧、`CLAUDE.md⟧、`SECURITY.md⟧ 与 `docs/⟧ 下的项目记忆文档。
-- 本地 `.DS_Store⟧ 和 `.claude/⟧ 已清理；`.gitignore⟧ 仅保留 `.opencode⟧ 规则。
+- WordPress AI Publish 插件版本 `3.8.1` 已与 GitHub `main` 分支同步，仓库公开并使用 The Unlicense。
+- 已建立项目开发文档：`README.md`、`AGENTS.md`、`CLAUDE.md`、`SECURITY.md` 及 `docs/` 下的项目记忆文档。
+- 已按更新后的腾讯知识库完成后台 UI 改版阶段 00–02 文档：
+  - [UI 项目说明](ui/README.md)
+  - [阶段 00 技术审查](ui/00-review.md)
+  - [阶段 01 信息架构与布局设计](ui/01-information-architecture.md)
+  - [阶段 02 Wireframe 与 Gate 1 提交材料（WF-v1.0）](ui/02-wireframe-and-gate1.md)
+  - [阶段交接记录](ui/HANDOFF.md)
+- 用户已确认 UI 改版范围、技术栈、CDN 方案和 4 个批次顺序；Gutenberg GEO 侧边栏由 AI 决定排除在本次改版之外。
+- 用户已于 2026-12-26 明确批准 Gate 1 与 Wireframe WF-v1.0（全部范围内页面）。
 
 ## 进行中
 
-- 当前任务：无。
-- 文档规范化完成后，等待下一次实际代码变更继续维护。
+- 当前阶段：后台 UI 改版阶段 02 已完成并获 Gate 1 批准；下一步为阶段 03 高保真 UI 设计（尚未开始）。
+- 尚未修改任何 PHP、JavaScript、CSS 或业务配置；代码层仍保持原有功能。
 
 ## 下一步
 
-1. 在可用的 WordPress 测试站点执行端到端回归：AI API 配置、任务生成、Cron 发布、Gutenberg GEO 改写与检测、更新检查。
-2. 核对并统一发布元数据：插件头 `Tested up to: 6.7⟧ 与 `README.txt⟧ / 更新服务 JSON 的 `6.9.5⟧ 目前不一致。
-3. 后续每次发布同时更新插件头版本、`README.txt⟧ 的 `Stable tag⟧ 与 Changelog、更新服务 JSON 和发布包。
+1. 进入阶段 03 高保真 UI 设计，产出视觉方向、Design Tokens、组件状态与动效规格；阶段 03 完成后必须等待用户单独确认。
+2. 阶段 03 确认后进入阶段 04–06 独立 HTML Demo 与真实浏览器验证，并在 Demo 验收完成后等待 Gate 2 批准。
+3. Gate 2 获批后，按 4 个批次修改真实页面：
+   - 共享 UI 基础 + 任务管理列表/表单
+   - 生成结果与控制台 + Tabulator
+   - 指令模板 + API 配置
+   - 运行日志 + 使用教程 + 更新页兼容适配
+4. 在可用的 WordPress 测试站点执行端到端回归，并核对插件头与 `README.txt` / 更新 JSON 的 `Tested up to` 差异。
 
 ## 阻塞项 / 待决定
 
-- 无代码阻塞。
-- 端到端功能测试依赖可用的 WordPress 实例和 AI API Key，当前仓库未执行，不能标记为已验证。
-- 是否统一 `Tested up to⟧ 为 `6.7⟧ 或 `6.9.5⟧，需要维护者确认。
+- Gate 1 已批准；阶段 03 高保真设计及其后的用户确认尚未完成，Gate 2 前不得修改真实 UI 代码。
+- 真实 WordPress 端到端测试依赖测试站点与 AI API Key；当前仓库未执行，不能标记为已验证。
+- 发布元数据中 `Tested up to: 6.7` 与 `README.txt` / 更新服务 JSON 的 `6.9.5` 不一致，需要维护者确认。
 
 ## 继续前注意事项
 
-- 配置保存在 WordPress 数据库选项 `wp_ai_publish_config⟧，本项目不使用 `.env⟧；禁止把 API Key、数据库导出或本机配置提交到 Git。
-- `.gitignore⟧ 当前只忽略 `.opencode⟧；`.DS_Store⟧、`.claude/⟧ 等本地文件需要提交前手动确认不存在。
-- 项目已公开并使用 The Unlicense；不要重新加入 GPL 声明或限制性许可证。
-- 现有升级客户端缓存远程版本数据一天（`DAY_IN_SECONDS⟧），更新服务变更后不要立即断言发布失败。
+- UI 改版只允许修改 UI 呈现层；不得修改 AJAX action、表单字段、选项名、数据库结构、权限/Nonce、路由、Prompt 规则或更新源。
+- 固定版本国内 CDN 已由用户确认；Tabulator 6.3.0 仅用于“生成结果”表格，且必须早于 Alpine.js 加载。
+- Tailwind 浏览器运行时对 WordPress 后台的全局样式影响须在 Demo 和真实站点阶段验证并记录证据。
+- Gutenberg GEO 侧边栏不在本次范围内，不得向 Gutenberg 注入 Tailwind/Alpine/Font Awesome/Tabulator。
+- 每个阶段与每个实施批次都必须停下等待用户审核；AI 自检不等于用户批准。

@@ -15,7 +15,7 @@
 验收标准：
 
 - 未配置 API Key 时给出明确错误，不调用外部接口。
-- 生成结果按任务存储到 `{prefix}ai_publish_entries⟧，保留分类与任务标识。
+- 生成结果按任务存储到 `{prefix}ai_publish_entries`，保留分类与任务标识。
 - 已存在的标题会被排除，避免同一任务重复生成。
 - 能够查看进度并停止正在进行的生成。
 
@@ -26,7 +26,7 @@
 验收标准：
 
 - 支持按任务配置或默认值分配分类、标签、特色图片与发布时间。
-- 发布成功后更新条目的 `published⟧、`published_time⟧ 和 `post_url⟧。
+- 发布成功后更新条目的 `published`、`published_time` 和 `post_url`。
 - 单条失败应记录日志，不静默吞掉错误。
 - AI 返回异常或 JSON 解析失败时不创建损坏文章。
 
@@ -84,7 +84,7 @@
 
 ### FR-008 在线升级
 
-描述：通过插件头部 `Update URI⟧ 指向的自托管 JSON 检查新版本，并接入 WordPress 更新界面。
+描述：通过插件头部 `Update URI` 指向的自托管 JSON 检查新版本，并接入 WordPress 更新界面。
 
 验收标准：
 
@@ -98,9 +98,9 @@
 
 验收标准：
 
-- 所有管理操作校验 `manage_options⟧ 与 `wp_ai_nonce⟧。
-- 输入按用途清理/验证，输出按上下文转义；数据库操作使用安全 API 或 `prepare()⟧。
-- 固定界面文案使用 `wp-ai-publish⟧ 文本域和 WordPress 国际化函数。
+- 所有管理操作校验 `manage_options` 与 `wp_ai_nonce`。
+- 输入按用途清理/验证，输出按上下文转义；数据库操作使用安全 API 或 `prepare()`。
+- 固定界面文案使用 `wp-ai-publish` 文本域和 WordPress 国际化函数。
 
 ## 非功能需求
 
